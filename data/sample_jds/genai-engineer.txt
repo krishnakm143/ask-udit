@@ -1,0 +1,18 @@
+Generative AI Engineer (LLM Agents) - Northwind Health Labs (synthetic posting)
+
+About the role
+We are building agentic assistants for clinical operations teams and need an engineer who can take LLM
+features from prototype to production.
+
+Requirements:
+- 2+ years building production LLM applications in Python
+- Hands-on experience with LangGraph or LangChain multi-agent orchestration
+- Retrieval-augmented generation (RAG) with a vector database such as Qdrant, FAISS or pgvector
+- FastAPI backends, PostgreSQL and Redis
+- Docker and CI/CD with GitHub Actions
+- Tool calling, prompt engineering and LLM evaluation
+
+Nice to have:
+- Voice AI (speech-to-text / text-to-speech)
+- MCP (Model Context Protocol)
+- Kubernetes

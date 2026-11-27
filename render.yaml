@@ -1,0 +1,33 @@
+# Render Blueprint: free web service built from the Dockerfile.
+# Dashboard -> New -> Blueprint -> pick this repo. Secrets marked sync:false are entered in the dashboard.
+services:
+  - type: web
+    name: ask-udit
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: ANTHROPIC_API_KEY   # optional: without it the agent runs in offline (retrieval-grounded) mode
+        sync: false
+      - key: ADMIN_TOKEN         # protects /admin and /admin/api/*
+        sync: false
+      - key: LLM_MODEL
+        value: claude-opus-5-5
+      - key: LLM_EFFORT
+        value: low
+      - key: BOOKING_URL
+        sync: false
+      - key: GITHUB_URL
+        value: https://github.com/krishnakm143
+      - key: CORS_ORIGINS
+        value: https://portfolio-udit-mishra.netlify.app
+      - key: CORS_ORIGIN_REGEX   # any *.netlify.app preview/deploy URL
+        value: https://([a-z0-9-]+\.)*netlify\.app
+      - key: DATA_DIR            # Render free disks are ephemeral: SQLite resets on redeploy/restart
+        value: /app/var
+      - key: LOG_LEADS           # leads are also logged as JSON so they survive in Render's log stream
+        value: "true"
+      - key: TRUST_PROXY         # Render terminates TLS in front of the app; use X-Forwarded-For for rate limits
+        value: "true"

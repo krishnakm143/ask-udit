@@ -1,0 +1,30 @@
+# Fly.io: `fly launch --no-deploy && fly secrets set ANTHROPIC_API_KEY=... ADMIN_TOKEN=... && fly deploy`
+app = "ask-udit"
+primary_region = "bom"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8000"
+  DATA_DIR = "/data"
+  TRUST_PROXY = "true"
+  GITHUB_URL = "https://github.com/krishnakm143"
+
+[mounts]
+  source = "askudit_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    grace_period = "20s"
+    interval = "30s"
+    method = "GET"
+    path = "/health"
+    timeout = "5s"

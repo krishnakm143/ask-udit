@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="askudit-api" content="">
+  <title>Ask Udit · Admin</title>
+  <link rel="stylesheet" href="static/app.css">
+  <style>
+    body { overflow-y: auto; }
+    .admin { max-width: 1180px; margin: 0 auto; padding: 28px 20px 60px; }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .top h1 { font-size: 24px; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 22px 0; }
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; box-shadow: var(--shadow); }
+    .card .k { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .8px; }
+    .card .v { font: 600 28px/1.2 var(--serif); margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    section.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; box-shadow: var(--shadow); margin-bottom: 16px; min-width: 0; }
+    section.panel h2 { font: 600 14px/1 var(--sans); margin: 0 0 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; }
+    .bar-row { display: grid; grid-template-columns: 1fr 140px 32px; gap: 8px; align-items: center; font-size: 13px; margin: 5px 0; }
+    .bar-row .q { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bar { height: 8px; background: var(--accent); border-radius: 4px; }
+    .convs { display: grid; grid-template-columns: 300px 1fr; gap: 16px; }
+    .conv-list { max-height: 560px; overflow-y: auto; display: grid; gap: 6px; align-content: start; }
+    .conv-item { all: unset; cursor: pointer; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 12.5px; display: block; }
+    .conv-item[aria-current="true"], .conv-item:hover { border-color: var(--accent); }
+    .conv-item .when { color: var(--muted); font-size: 11px; }
+    .thread { max-height: 560px; overflow-y: auto; display: grid; gap: 10px; align-content: start; }
+    .turn { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 13.5px; }
+    .turn.user { background: var(--surface-2); }
+    .turn .tags { font: 11px var(--mono); color: var(--muted); margin-bottom: 4px; }
+    .login { max-width: 380px; margin: 12vh auto; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 22px; box-shadow: var(--shadow); }
+    .login input { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--bg); margin: 10px 0; }
+    .err { color: var(--warm); font-size: 13px; }
+    @media (max-width: 820px) { .grid2, .convs { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div id="login" class="login" hidden>
+    <h1 style="font-size:22px">Admin sign-in</h1>
+    <p style="color:var(--muted);font-size:13px">Enter the <code>ADMIN_TOKEN</code> configured on the server. It's kept in this tab's sessionStorage only.</p>
+    <form id="login-form"><label class="sr-only" for="token">Admin token</label><input id="token" type="password" autocomplete="current-password" required>
+      <button class="send-btn wide" type="submit">Open dashboard</button></form>
+    <p id="login-err" class="err" role="alert"></p>
+  </div>
+
+  <div id="app" class="admin" hidden>
+    <div class="top">
+      <div><h1>Ask Udit · Admin</h1><p id="subtitle" style="margin:4px 0 0;color:var(--muted);font-size:13px"></p></div>
+      <div style="display:flex;gap:8px"><button class="icon-btn" id="refresh">Refresh</button><button class="icon-btn" id="logout">Sign out</button></div>
+    </div>
+    <div class="cards" id="cards"></div>
+    <div class="grid2">
+      <section class="panel"><h2>Top questions</h2><div id="top-questions"></div></section>
+      <section class="panel"><h2>Intents &amp; guardrail verdicts</h2><div id="intents"></div></section>
+    </div>
+    <section class="panel"><h2>Leads</h2><div style="overflow-x:auto"><table id="leads"><thead><tr><th>When</th><th>Name</th><th>Email</th><th>Company</th><th>Role</th><th>Message</th><th>Source</th></tr></thead><tbody></tbody></table></div></section>
+    <section class="panel"><h2>Recent conversations</h2>
+      <div class="convs"><div class="conv-list" id="conv-list"></div><div class="thread" id="thread"><p style="color:var(--muted)">Select a conversation.</p></div></div>
+    </section>
+  </div>
+  <script src="static/md.js"></script>
+  <script src="static/admin.js"></script>
+</body>
+</html>

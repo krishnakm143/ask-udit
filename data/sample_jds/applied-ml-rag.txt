@@ -1,0 +1,14 @@
+Applied AI Engineer, Search & RAG - Fabrikam Legal Tech (synthetic posting)
+
+What you'll do
+- Design retrieval pipelines (hybrid BM25 + embeddings) and evaluate answer quality
+- Build agentic workflows that call tools and APIs
+- Ship FastAPI services with Docker; integrate OpenAI, Anthropic and open-source models
+
+You have:
+- 3+ years of Python
+- RAG, embeddings and vector search experience
+- scikit-learn and NumPy / Pandas
+- Guardrails and observability (LangSmith or OpenTelemetry)
+
+Bonus: Neo4j / knowledge graphs, TypeScript, React

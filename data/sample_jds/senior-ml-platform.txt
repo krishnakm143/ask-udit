@@ -1,0 +1,13 @@
+Senior ML Platform Engineer - Contoso Retail (synthetic posting)
+
+Requirements:
+- 6+ years of experience in machine learning engineering
+- Strong Python and PyTorch
+- Kubernetes, Helm and Terraform for model serving
+- AWS (SageMaker, Lambda) and Spark on Databricks
+- Airflow for orchestration
+- MLOps: model deployment, monitoring and feature engineering
+
+Preferred:
+- Experience with LLMs and RAG
+- Docker

@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Ask Udit · AI agent for Udit Mishra</title>
+  <meta name="description" content="Chat with Udit Mishra's AI agent: his Generative AI engineering experience, LangGraph and RAG projects, and fit for your role.">
+  <!-- Leave empty when served by the FastAPI backend; set to the API origin for a standalone (e.g. Netlify) deploy. -->
+  <meta name="askudit-api" content="">
+  <meta name="theme-color" content="#f5f3ee" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e1113" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230e7a6a'/%3E%3Ctext x='32' y='42' font-family='Georgia,serif' font-size='28' text-anchor='middle' fill='white'%3EU%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="static/app.css">
+</head>
+<body>
+  <a class="skip" href="#composer-input">Skip to chat input</a>
+  <div class="shell">
+    <aside class="profile" aria-label="About Udit">
+      <div class="profile-card">
+        <div class="identity">
+          <div class="monogram" aria-hidden="true">UM</div>
+          <div>
+            <h1>Udit Mishra</h1>
+            <p class="title">Generative AI Engineer</p>
+          </div>
+        </div>
+        <p class="availability"><span class="dot" aria-hidden="true"></span>Open to GenAI, AI-agent &amp; RAG roles</p>
+        <span class="badge">AI agent · answers on Udit's behalf</span>
+        <dl class="facts">
+          <div><dt>Experience</dt><dd>~3 years, production LLM &amp; ML</dd></div>
+          <div><dt>Now</dt><dd>AI Engineer, Reyna Solutions</dd></div>
+          <div><dt>Based in</dt><dd>Vadodara, India</dd></div>
+          <div><dt>Core stack</dt><dd>LangGraph · RAG · FastAPI · Qdrant</dd></div>
+        </dl>
+        <div class="can-do">
+          <h2>Ask me to</h2>
+          <ul>
+            <li>Walk through his agents &amp; RAG systems</li>
+            <li>Score his fit against your job description</li>
+            <li>Suggest projects relevant to your role</li>
+            <li>Pass your message to Udit</li>
+          </ul>
+        </div>
+        <nav class="links" aria-label="Udit's links">
+          <a id="link-linkedin" href="https://www.linkedin.com/in/udit-mishra-89714818a" target="_blank" rel="noopener">LinkedIn</a>
+          <a id="link-github" href="#" target="_blank" rel="noopener" hidden>GitHub</a>
+          <a id="link-portfolio" href="https://portfolio-udit-mishra.netlify.app" target="_blank" rel="noopener">Portfolio</a>
+        </nav>
+      </div>
+      <p class="fineprint">
+        I'm an AI, not Udit. Answers come only from a knowledge base written from his resume and projects; I won't
+        guess, and I'll hand compensation or logistics questions to him. <span id="mode-pill" class="mode-pill">…</span>
+      </p>
+    </aside>
+
+    <main class="chat" aria-label="Chat with Udit's AI agent">
+      <header class="chat-header">
+        <div class="mini-id">
+          <div class="monogram sm" aria-hidden="true">UM</div>
+          <div>
+            <strong>Ask Udit</strong>
+            <span class="badge sm">AI agent</span>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button class="icon-btn" id="new-chat" type="button" title="Start a new conversation">New chat</button>
+          <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle dark mode" title="Toggle theme">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <section id="messages" class="messages" role="log" aria-live="polite" aria-relevant="additions text"></section>
+
+      <div class="composer-wrap">
+        <div id="chips" class="chips" role="list"></div>
+        <form id="composer" class="composer" autocomplete="off">
+          <label for="composer-input" class="sr-only">Your message</label>
+          <textarea id="composer-input" rows="1" maxlength="12000" placeholder="Ask about Udit's experience, projects or fit for your role…"></textarea>
+          <div class="composer-actions">
+            <button type="button" id="jd-toggle" class="ghost-btn" aria-pressed="false" title="Paste a job description for a fit analysis">Paste a JD</button>
+            <button type="submit" id="send" class="send-btn" aria-label="Send message">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12.6 2-12.6 2z"/></svg>
+            </button>
+          </div>
+        </form>
+        <p class="composer-hint" id="composer-hint">Enter to send · Shift+Enter for a new line</p>
+      </div>
+    </main>
+  </div>
+
+  <template id="lead-template">
+    <form class="lead-card" novalidate>
+      <p class="lead-title">Pass a message to Udit</p>
+      <div class="lead-grid">
+        <label>Name<input name="name" required maxlength="100" autocomplete="name"></label>
+        <label>Email<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
+        <label>Company<input name="company" maxlength="120" autocomplete="organization"></label>
+        <label>Role<input name="role" maxlength="120" placeholder="e.g. Senior GenAI Engineer"></label>
+      </div>
+      <label>Message<textarea name="message" rows="2" maxlength="2000" placeholder="What would you like to discuss?"></textarea></label>
+      <label class="hp" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+      <div class="lead-actions">
+        <button type="submit" class="send-btn wide">Send to Udit</button>
+        <a class="booking" hidden target="_blank" rel="noopener">or book a call</a>
+      </div>
+      <p class="lead-status" role="status"></p>
+    </form>
+  </template>
+
+  <script src="static/md.js"></script>
+  <script src="static/app.js"></script>
+</body>
+</html>

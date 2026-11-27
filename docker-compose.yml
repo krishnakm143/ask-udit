@@ -1,0 +1,18 @@
+services:
+  askudit:
+    build: .
+    image: askudit:latest
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATA_DIR: /app/var
+      TRUST_PROXY: "false"
+    volumes:
+      - askudit-data:/app/var   # leads + conversation log survive restarts locally
+    restart: unless-stopped
+
+volumes:
+  askudit-data:
