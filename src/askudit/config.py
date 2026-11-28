@@ -46,6 +46,7 @@ DEFAULT_CORS = "https://portfolio-udit-mishra.netlify.app,http://localhost:8000,
 class Settings:
     # LLM
     anthropic_api_key_set: bool = False
+    llm_provider: str = "offline"  # "groq" | "anthropic" | "offline" (see llm.pick_provider)
     llm_model: str = "claude-opus-5-5"
     llm_effort: str = "low"
     llm_max_tokens: int = 4096
@@ -84,8 +85,16 @@ class Settings:
     log_level: str = "INFO"
 
     @property
+    def provider(self) -> str:
+        if self.force_offline:
+            return "offline"
+        if self.llm_provider != "offline":
+            return self.llm_provider
+        return "anthropic" if self.anthropic_api_key_set else "offline"
+
+    @property
     def offline(self) -> bool:
-        return self.force_offline or not self.anthropic_api_key_set
+        return self.provider == "offline"
 
     @property
     def mode(self) -> str:
@@ -97,11 +106,15 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> Settings:
+        from .llm import ANTHROPIC_DEFAULT_MODEL, GROQ_DEFAULT_MODEL, pick_provider
+
+        provider = pick_provider()  # also loads a local .env (never committed)
         cors = _env("CORS_ORIGINS", DEFAULT_CORS)
         data_dir = _env("DATA_DIR", str(PROJECT_ROOT / "var"))
         return cls(
             anthropic_api_key_set=bool(_env("ANTHROPIC_API_KEY")),
-            llm_model=_env("LLM_MODEL", "claude-opus-5-5"),
+            llm_provider=provider,
+            llm_model=_env("LLM_MODEL", GROQ_DEFAULT_MODEL if provider == "groq" else ANTHROPIC_DEFAULT_MODEL),
             llm_effort=_env("LLM_EFFORT", "low"),
             llm_max_tokens=_env_int("LLM_MAX_TOKENS", 4096),
             llm_timeout_s=_env_float("LLM_TIMEOUT_S", 45.0),

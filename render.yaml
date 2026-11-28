@@ -9,12 +9,12 @@ services:
     healthCheckPath: /health
     autoDeploy: true
     envVars:
+      - key: GROQ_API_KEY        # free tier; used first when set
+        sync: false
       - key: ANTHROPIC_API_KEY   # optional: without it the agent runs in offline (retrieval-grounded) mode
         sync: false
       - key: ADMIN_TOKEN         # protects /admin and /admin/api/*
         sync: false
-      - key: LLM_MODEL
-        value: claude-opus-5-5
       - key: LLM_EFFORT
         value: low
       - key: BOOKING_URL

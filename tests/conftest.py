@@ -1,3 +1,7 @@
+import os
+
+os.environ["LLM_OFFLINE"] = "1"  # tests never call a live LLM, even when a local .env holds a key
+
 from dataclasses import replace
 from pathlib import Path
 

@@ -1,4 +1,4 @@
-"""Run evals/cases.yaml against the agent (offline by default; Claude when ANTHROPIC_API_KEY is set).
+"""Run evals/cases.yaml against the agent (offline by default; LLM when GROQ_API_KEY or ANTHROPIC_API_KEY is set).
 
     python -m askudit.evaluate            # table per category
     python -m askudit.evaluate --json out.json

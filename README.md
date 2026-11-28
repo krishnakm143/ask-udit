@@ -20,6 +20,8 @@
 
 ---
 
+> **LLM providers:** set `GROQ_API_KEY` (free tier, `openai/gpt-oss-120b`, used first) or `ANTHROPIC_API_KEY` (Claude). `LLM_PROVIDER` picks one, `LLM_OFFLINE=1` forces offline. The Claude instructions below apply to either key.
+
 ## What it is in 10 seconds
 
 | A recruiter asks… | Ask Udit… |

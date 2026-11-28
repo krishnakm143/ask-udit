@@ -132,7 +132,7 @@ def create_app(settings: Settings | None = None, service: AgentService | None = 
                 "database": "ok" if db_ok else "error",
                 "knowledge_chunks": len(service.kb.chunks),
                 "checkpointer": service.checkpointer_kind,
-                "llm": "configured" if service.mode == "llm" else "offline (no ANTHROPIC_API_KEY)",
+                "llm": settings.provider if service.mode == "llm" else "offline (no GROQ_API_KEY / ANTHROPIC_API_KEY)",
             },
         }
 

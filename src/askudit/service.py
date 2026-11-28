@@ -9,7 +9,7 @@ import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
 
-from .brain import ClaudeBrain, OfflineBrain
+from .brain import ClaudeBrain, GroqBrain, OfflineBrain
 from .config import Settings
 from .graph import AgentGraph, new_turn_input
 from .guards import redact_pii
@@ -73,11 +73,16 @@ class AgentService:
         self.kb = KnowledgeBase.load(settings.knowledge_dir, settings.projects_dir, settings.ingest_sibling_readmes, settings.github_url)
         self.retriever = HybridRetriever(self.kb.chunks)
         self.store = store or Store(settings.db_path)
-        self.llm = LLMClient(model=settings.llm_model, offline=settings.offline)
+        self.llm = LLMClient(model=settings.llm_model, offline=settings.offline, provider=settings.provider)
         self.executor = ToolExecutor(self.kb, self.retriever, self.store, settings, self.llm)
         self.offline_brain = OfflineBrain(self.kb, settings, delay_ms=offline_delay_ms)
         if brain is None:
-            brain = self.offline_brain if settings.offline else ClaudeBrain(self.kb, settings)
+            if settings.offline:
+                brain = self.offline_brain
+            elif settings.provider == "groq":
+                brain = GroqBrain(self.kb, settings)
+            else:
+                brain = ClaudeBrain(self.kb, settings)
         self.brain = brain
         self.checkpointer, self.checkpointer_kind = make_checkpointer(settings)
         self.agent = AgentGraph(retriever=self.retriever, executor=self.executor, settings=settings,

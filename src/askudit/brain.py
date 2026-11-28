@@ -6,6 +6,7 @@ Both return the same BrainStep so the graph does not care which one ran.
 """
 from __future__ import annotations
 
+import json
 import logging
 import re
 import time
@@ -232,3 +233,112 @@ class ClaudeBrain:
         if resp.stop_reason == "refusal":
             return None
         return "".join(b.text for b in resp.content if b.type == "text").strip() or None
+
+
+# ----------------------------------------------------------------------------- Groq (free tier, demos)
+
+class GroqBrain(ClaudeBrain):
+    """Same prompts, tools and tool loop as ClaudeBrain, over Groq's OpenAI-compatible chat API.
+
+    The graph keeps its transcript in Anthropic block form (`tool_use` / `tool_result`); this class translates
+    to OpenAI messages on the way out and back to blocks on the way in, so graph.py is provider-agnostic.
+    Replies are requested non-streamed and replayed word by word (Groq is fast; tool calls arrive whole).
+    """
+
+    name = "llm"
+
+    def __init__(self, kb: KnowledgeBase, settings: Settings, chat=None):
+        from .llm import groq_chat
+
+        self.settings = settings
+        self.system_text = load_system_prompt(settings.prompt_path, kb)
+        self.tools = [{"type": "function", "function": {"name": t["name"], "description": t["description"],
+                                                         "parameters": t["input_schema"]}}
+                      for t in anthropic_tool_definitions()]
+        self.chat = chat or (lambda body: groq_chat(body, retries=settings.llm_max_retries, timeout=settings.llm_timeout_s))
+
+    @staticmethod
+    def to_openai(system: str, msgs: list[dict]) -> list[dict]:
+        out: list[dict] = [{"role": "system", "content": system}]
+        for m in msgs:
+            content = m["content"]
+            if isinstance(content, str):
+                out.append({"role": m["role"], "content": content})
+                continue
+            texts = [b.get("text", "") for b in content if b.get("type") == "text"]
+            if m["role"] == "assistant":
+                calls = [{"id": b["id"], "type": "function",
+                          "function": {"name": b["name"], "arguments": json.dumps(b.get("input") or {})}}
+                         for b in content if b.get("type") == "tool_use"]
+                msg: dict = {"role": "assistant", "content": "".join(texts) or None}
+                if calls:
+                    msg["tool_calls"] = calls
+                out.append(msg)
+            else:
+                for b in content:
+                    if b.get("type") == "tool_result":
+                        c = b.get("content")
+                        out.append({"role": "tool", "tool_call_id": b["tool_use_id"],
+                                    "content": c if isinstance(c, str) else json.dumps(c, default=str)})
+                if any(texts):
+                    out.append({"role": "user", "content": "\n".join(texts)})
+        return out
+
+    def _body(self, state: dict, messages: list[dict] | None = None, tools: bool = True) -> dict:
+        body = {
+            "model": self.settings.llm_model,
+            "messages": messages or self.to_openai(self.system_text, self.build_messages(state)),
+            "max_completion_tokens": self.settings.llm_max_tokens,
+            "temperature": 0.3,
+        }
+        if self.settings.llm_model.startswith("openai/gpt-oss"):
+            body["reasoning_effort"] = self.settings.llm_effort if self.settings.llm_effort in {"low", "medium", "high"} else "low"
+        if tools:
+            body["tools"], body["tool_choice"] = self.tools, "auto"
+        return body
+
+    def step(self, state: dict, writer: Writer) -> BrainStep:
+        try:
+            data = self.chat(self._body(state))
+        except Exception as exc:  # urllib HTTPError/URLError/timeouts -> the graph falls back to the offline brain
+            raise BrainError(f"LLM unavailable: {type(exc).__name__}") from exc
+        choice = data["choices"][0]
+        msg = choice.get("message") or {}
+        finish = choice.get("finish_reason") or "stop"
+        u = data.get("usage") or {}
+        usage = {"input_tokens": u.get("prompt_tokens"), "output_tokens": u.get("completion_tokens")}
+        tool_calls = []
+        for c in msg.get("tool_calls") or []:
+            try:
+                args = json.loads(c["function"].get("arguments") or "{}")
+            except json.JSONDecodeError:
+                continue  # a malformed tool call is never executed
+            tool_calls.append({"id": c["id"], "name": c["function"]["name"], "input": args})
+        if finish == "length":
+            tool_calls = []  # a truncated tool call is never executed
+        text = msg.get("content") or ""
+        if text:
+            stream_words(text, writer)
+        for c in tool_calls:
+            writer({"type": "tool", "status": "planned", "name": c["name"]})
+        content = ([{"type": "text", "text": text}] if text else []) + [
+            {"type": "tool_use", "id": c["id"], "name": c["name"], "input": c["input"]} for c in tool_calls]
+        return BrainStep(text=text, tool_calls=tool_calls, assistant_content=content,
+                         stop_reason="tool_use" if tool_calls else ("max_tokens" if finish == "length" else "end_turn"),
+                         usage=usage)
+
+    def regenerate(self, state: dict, issues: list[str]) -> str | None:
+        messages = self.to_openai(self.system_text, self.build_messages(state)) + [
+            {"role": "assistant", "content": state.get("answer", "") or "(draft)"},
+            {"role": "user", "content": (
+                "Internal check: your draft contained claims not supported by the knowledge base: "
+                f"{', '.join(issues)}. Rewrite the answer for the visitor using only knowledge-base facts, "
+                "third person about Udit. Reply with the rewritten answer only."
+            )},
+        ]
+        try:
+            data = self.chat(self._body(state, messages=messages, tools=False))
+        except Exception as exc:
+            log.warning("regenerate failed: %s", exc)
+            return None
+        return ((data["choices"][0].get("message") or {}).get("content") or "").strip() or None
