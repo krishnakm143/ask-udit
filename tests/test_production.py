@@ -188,7 +188,8 @@ def test_contact_and_job_fit_never_depend_on_the_model(settings):
     assert "get_contact_links" in r.tools and r.needs_handoff and "linkedin.com/in/udit-mishra" in r.answer
 
 
-def test_rate_limit_waits_are_capped_for_chat(monkeypatch):
+@pytest.mark.parametrize("retry_after,expected", [("3", [3.0]), ("645", [])])
+def test_rate_limit_waits_only_when_the_retry_is_near(monkeypatch, retry_after, expected):
     import time
 
     from askudit import llm
@@ -198,12 +199,12 @@ def test_rate_limit_waits_are_capped_for_chat(monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "test")
 
     def boom(*a, **k):
-        raise urllib.error.HTTPError("u", 429, "slow down", {"retry-after": "55"}, None)
+        raise urllib.error.HTTPError("u", 429, "slow down", {"retry-after": retry_after}, None)
 
     monkeypatch.setattr(llm.urllib.request, "urlopen", boom)
     with pytest.raises(urllib.error.HTTPError):
         llm.groq_chat({"model": "m"}, retries=1, max_wait=6.0)
-    assert slept == [6.0]
+    assert slept == expected  # a retry minutes away (daily quota) must fail over at once
 
 
 def test_jd_request_asks_for_the_paste_without_the_model(settings):

@@ -170,8 +170,10 @@ def groq_chat(body: dict, retries: int = 3, timeout: float = 60.0, max_wait: flo
             if attempt == retries or exc.code not in (429, 500, 502, 503):
                 raise
             wait = float(exc.headers.get("retry-after") or 2 ** attempt)
+            if wait > max_wait:  # e.g. a daily token quota: waiting cannot help, let the caller fail over now
+                raise
             log.info("Groq %s; retrying in %.1fs", exc.code, wait)
-            time.sleep(min(wait, max_wait))
+            time.sleep(wait)
     raise RuntimeError("unreachable")
 
 
