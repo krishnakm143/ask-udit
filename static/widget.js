@@ -126,13 +126,13 @@
   }
   function leadForm(m) {
     const f = document.createElement("form"); f.className = "lead";
-    f.innerHTML = '<strong>Pass a message to Udit</strong><input name="name" placeholder="Name" required maxlength="100"><input name="email" type="email" placeholder="Email" required maxlength="254"><input name="company" placeholder="Company (optional)" maxlength="120"><button class="send" type="submit" style="padding:8px 12px;text-align:center">Send</button><small class="st"></small>';
+    f.innerHTML = '<strong>Pass a message to Udit</strong><input name="name" placeholder="Name" required maxlength="100"><input name="email" type="email" placeholder="Email" required maxlength="254"><input name="company" placeholder="Company (optional)" maxlength="120"><input name="role" placeholder="Role (optional)" maxlength="120"><input name="budget" placeholder="Budget range (optional)" maxlength="120"><button class="send" type="submit" style="padding:8px 12px;text-align:center">Send</button><small class="st"></small>';
     f.onsubmit = async (e) => {
       e.preventDefault();
       const d = Object.fromEntries(new FormData(f).entries()), st = f.querySelector(".st");
       try {
         const r = await fetch(API + "/api/leads", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name: d.name, email: d.email, company: d.company || null, session_id: sid, source: "widget" }) });
+          body: JSON.stringify({ name: d.name, email: d.email, company: d.company || null, role: d.role || null, budget: d.budget || null, session_id: sid, source: "widget" }) });
         const b = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(b.detail || "Could not send");
         st.textContent = b.message; f.querySelectorAll("input,button").forEach((x) => (x.disabled = true));
@@ -148,10 +148,12 @@
     const u = document.createElement("div"); u.className = "m u"; u.textContent = text.length > 300 ? text.slice(0, 300) + "…" : text; log.appendChild(u);
     ta.value = "";
     const view = agentMsg(); view.act.textContent = "Thinking…";
+    const waking = setTimeout(() => { view.act.textContent = "Waking up the server (free hosting, up to a minute)…"; }, 5000);
     try {
       const res = await fetch(API + "/api/chat", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: text, session_id: sid, channel: "widget" }) });
       if (!res.ok || !res.body) { const b = await res.json().catch(() => ({})); throw new Error(typeof b.detail === "string" ? b.detail : "Agent unavailable (" + res.status + ")"); }
+      clearTimeout(waking);
       const reader = res.body.getReader(), dec = new TextDecoder();
       let buf = "", done = null;
       for (;;) {
@@ -178,7 +180,7 @@
       }
       if (done && done.needs_handoff) leadForm(view.m);
     } catch (err) { view.set(String(err.message || err)); view.act.textContent = ""; }
-    finally { busy = false; sendBtn.disabled = false; ta.focus(); log.scrollTop = log.scrollHeight; }
+    finally { clearTimeout(waking); busy = false; sendBtn.disabled = false; ta.focus(); log.scrollTop = log.scrollHeight; }
   }
   form.addEventListener("submit", (e) => { e.preventDefault(); send(ta.value); });
   ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(ta.value); } });

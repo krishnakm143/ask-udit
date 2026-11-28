@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from collections.abc import Callable
 from typing import Any, TypedDict
@@ -24,7 +25,7 @@ from langgraph.graph import END, START, StateGraph
 
 from .brain import BrainError, BrainStep, OfflineBrain, stream_words
 from .config import Settings
-from .guards import check_grounding, classify_input, fix_impersonation, redact_pii, strip_unsupported
+from .guards import check_grounding, classify_input, fix_impersonation, redact_pii, strip_unsupported, unlisted_terms
 from .offline import deflect_text, handoff_text
 from .retrieval import HybridRetriever
 from .router import detect_intent
@@ -43,6 +44,7 @@ NODE_LABELS = {
     "respond": "Finishing up…",
 }
 UNKNOWN_CONFIDENCE = 0.06
+DETERMINISTIC_INTENTS = {"jd_fit", "jd_request", "lead_details", "contact", "location"}
 
 
 class AgentState(TypedDict, total=False):
@@ -133,7 +135,7 @@ class AgentGraph:
 
     def route_after_guard(self, state: AgentState) -> str:
         label = state["guard_verdict"].get("label", "ok")
-        if label in {"injection", "homework", "off_topic"}:
+        if label in {"injection", "abuse", "homework", "off_topic"}:
             return "deflect"
         if label in {"negotiation", "personal"}:
             return "handoff"
@@ -153,17 +155,24 @@ class AgentGraph:
 
     def retrieve(self, state: AgentState) -> dict:
         query = state["user_input"]
+        update: dict = {}
         prior = [m["content"] for m in state.get("messages", []) if m["role"] == "user"]
-        if prior and len(query.split()) <= 7 and any(w in query.lower().split() for w in ("it", "that", "this", "more", "there", "them")):
-            query = f"{prior[-1]} {query}"  # follow-up: carry the previous question's topic
+        if prior and len(query.split()) <= 7 and any(w in re.findall(r"[a-z]+", query.lower()) for w in ("it", "that", "this", "more", "there", "them")):
+            # follow-up: carry the previous question's topic, and stay on its project ("what stack did he use there?")
+            if not state.get("project_hint") and (found := self.executor.find_project(prior[-1])):
+                c = found[0]
+                update = {"intent": "project",
+                          "project_hint": (c.meta.get("label") or c.meta.get("section") or c.title).split(":")[0].strip()}
+            query = f"{prior[-1]} {query}"
         hits = self.retriever.search(query[:2000], k=self.settings.retrieval_top_k)
-        return {"retrieved": [h.as_dict() for h in hits], "query": query}
+        return {**update, "retrieved": [h.as_dict() for h in hits], "query": query}
 
     def route_after_retrieve(self, state: AgentState) -> str:
         # Only the extractive offline brain needs this gate. An LLM reads the whole knowledge overview in its system
         # prompt, so a weak retrieval score ("who built u?") must not replace its answer with a canned hand-off.
         offline = self.brain.name == "offline" or state.get("mode") == "offline-degraded"
-        if offline and state.get("intent") == "topic":
+        # a named technology the profile lacks gets the bridge answer from the offline brain, not a generic hand-off
+        if offline and state.get("intent") == "topic" and not unlisted_terms(state.get("user_input", ""), self.kb_corpus):
             conf = max((r["cosine"] for r in state.get("retrieved", [])), default=0.0)
             if conf < UNKNOWN_CONFIDENCE:
                 return "handoff"
@@ -172,6 +181,10 @@ class AgentGraph:
     def agent(self, state: AgentState) -> dict:
         writer = _writer()
         brain = self.brain
+        if state.get("intent") in DETERMINISTIC_INTENTS:
+            # saving a lead and scoring a JD must be exact: a model can claim "Udit will reach out" without saving
+            # anything, or report a score the tool never produced
+            brain = self.offline_brain
         mode = state.get("mode") or brain.name
         if state.get("answer") and state.get("tool_iterations"):
             writer({"type": "token", "text": "\n\n"})  # separate pre-tool text from the final answer
@@ -241,13 +254,17 @@ class AgentGraph:
                             *[str(r.get("result")) for r in state.get("tool_results", [])],
                             self.settings.booking_url, self.settings.linkedin_url, self.settings.portfolio_url,
                             self.settings.github_url])
-        report = check_grounding(answer, corpus)
+        facts = self.kb_corpus + "\n" + "\n".join(str(r.get("result")) for r in state.get("tool_results", [])
+                                                    if r.get("name") != "analyze_job_fit")
+        # a job-fit report legitimately names the JD's technologies as gaps, so it is checked for numbers and money only
+        names = None if any(r.get("name") == "analyze_job_fit" for r in state.get("tool_results", [])) else facts
+        report = check_grounding(answer, corpus, facts=names)
         action = "pass"
         if not report.grounded:
             regenerated = None
             if state.get("mode") == self.brain.name:
                 regenerated = self.brain.regenerate({**state, "answer": answer}, report.unsupported)
-            if regenerated and check_grounding(regenerated, corpus).grounded:
+            if regenerated and check_grounding(regenerated, corpus, facts=names).grounded:
                 answer, action = regenerated, "regenerated"
             else:
                 answer, action = strip_unsupported(answer, report.unsupported), "stripped"

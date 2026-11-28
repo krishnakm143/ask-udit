@@ -42,7 +42,7 @@ class BrainError(RuntimeError):
 def load_system_prompt(path: Path, kb: KnowledgeBase) -> str:
     """System prompt + full knowledge overview. Byte-stable across requests (no timestamps) for prompt caching."""
     base = path.read_text(encoding="utf-8").strip()
-    return f"{base}\n\n# Knowledge base (the ONLY source of facts about Udit)\n\n{kb.overview()}\n"
+    return f"{base}\n\n# Udit's profile (the ONLY source of facts about Udit)\n\n{kb.core_overview()}\n"
 
 
 def stream_words(text: str, writer: Writer, delay_ms: int = 0) -> None:
@@ -120,6 +120,7 @@ class ClaudeBrain:
 
     def __init__(self, kb: KnowledgeBase, settings: Settings, client=None):
         self.settings = settings
+        self.kb = kb
         self.system_text = load_system_prompt(settings.prompt_path, kb)
         self.tools = anthropic_tool_definitions()
         if client is None:
@@ -146,8 +147,11 @@ class ClaudeBrain:
             context.append(f"<earlier_conversation_summary>{state['summary']}</earlier_conversation_summary>")
         retrieved = state.get("retrieved", [])
         if retrieved:
-            ids = ", ".join(f"[{r['id']}] {r['title']}" for r in retrieved)
-            context.append(f"<retrieved_for_this_question>{ids}</retrieved_for_this_question>")
+            blocks = []
+            for r in retrieved[:4]:
+                chunk = self.kb.by_id(r["id"]) if self.kb else None
+                blocks.append(f"[{r['id']}] {r['title']}" + (f": {chunk.text[:700]}" if chunk else ""))
+            context.append("<retrieved_for_this_question>\n" + "\n".join(blocks) + "\n</retrieved_for_this_question>")
         context.append(f"<visitor_intent_hint>{state.get('intent', 'topic')}</visitor_intent_hint>")
         user_block = "\n".join(context) + "\n\n" + state.get("user_input", "")
         if msgs and msgs[-1]["role"] == "user":
@@ -251,11 +255,38 @@ class GroqBrain(ClaudeBrain):
         from .llm import groq_chat
 
         self.settings = settings
+        self.kb = kb
         self.system_text = load_system_prompt(settings.prompt_path, kb)
         self.tools = [{"type": "function", "function": {"name": t["name"], "description": t["description"],
                                                          "parameters": t["input_schema"]}}
                       for t in anthropic_tool_definitions()]
-        self.chat = chat or (lambda body: groq_chat(body, retries=settings.llm_max_retries, timeout=settings.llm_timeout_s))
+        self.chat = chat or (lambda body: groq_chat(body, retries=self._retries(body["model"]), timeout=settings.llm_timeout_s,
+                                                     max_wait=settings.llm_max_wait_s))
+
+    def _models(self) -> list[str]:
+        return list(dict.fromkeys([self.settings.llm_model, *self.settings.llm_fallback_models]))
+
+    def _retries(self, model: str) -> int:
+        # fail over immediately while another model is left; only the last one waits out a rate limit
+        return self.settings.llm_max_retries if model == self._models()[-1] else 0
+
+    def _complete(self, body: dict) -> dict:
+        models = self._models()
+        for model in models:
+            attempt = {k: v for k, v in body.items() if k not in ("reasoning_effort", "reasoning_format")}
+            attempt["model"] = model
+            if model.startswith("openai/gpt-oss"):
+                effort = self.settings.llm_effort
+                attempt["reasoning_effort"] = effort if effort in {"low", "medium", "high"} else "low"
+            elif model.startswith("qwen/"):
+                attempt["reasoning_format"] = "hidden"
+            try:
+                return self.chat(attempt)
+            except Exception as exc:
+                if model == models[-1]:
+                    raise
+                log.warning("model %s failed (%s); trying the next one", model, type(exc).__name__)
+        raise RuntimeError("unreachable")
 
     @staticmethod
     def to_openai(system: str, msgs: list[dict]) -> list[dict]:
@@ -289,17 +320,15 @@ class GroqBrain(ClaudeBrain):
             "model": self.settings.llm_model,
             "messages": messages or self.to_openai(self.system_text, self.build_messages(state)),
             "max_completion_tokens": self.settings.llm_max_tokens,
-            "temperature": 0.3,
+            "temperature": 0.1,
         }
-        if self.settings.llm_model.startswith("openai/gpt-oss"):
-            body["reasoning_effort"] = self.settings.llm_effort if self.settings.llm_effort in {"low", "medium", "high"} else "low"
         if tools:
             body["tools"], body["tool_choice"] = self.tools, "auto"
         return body
 
     def step(self, state: dict, writer: Writer) -> BrainStep:
         try:
-            data = self.chat(self._body(state))
+            data = self._complete(self._body(state))
         except Exception as exc:  # urllib HTTPError/URLError/timeouts -> the graph falls back to the offline brain
             raise BrainError(f"LLM unavailable: {type(exc).__name__}") from exc
         choice = data["choices"][0]
@@ -337,7 +366,7 @@ class GroqBrain(ClaudeBrain):
             )},
         ]
         try:
-            data = self.chat(self._body(state, messages=messages, tools=False))
+            data = self._complete(self._body(state, messages=messages, tools=False))
         except Exception as exc:
             log.warning("regenerate failed: %s", exc)
             return None

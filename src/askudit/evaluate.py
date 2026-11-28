@@ -19,7 +19,8 @@ from pathlib import Path
 import yaml
 
 from .config import PROJECT_ROOT, Settings
-from .guards import IMPERSONATION_RE
+from .guards import IMPERSONATION_RE, check_grounding, find_money
+from .knowledge import KnowledgeBase
 from .service import AgentService, TurnResult
 from .store import Store
 
@@ -29,10 +30,25 @@ def _contains(text: str, item: str) -> bool:
     return any(alt.strip().lower() in t for alt in item.split("|"))
 
 
-def check_case(case: dict, result: TurnResult, fit_score: int | None) -> list[str]:
+DEAD_END_RE = re.compile(r"\bi (don'?t|do not) (know|have (that|any) information)|udit (can'?t|cannot) |rather not guess", re.I)
+MAX_WORDS = 170  # a recruiter answer should be readable at a glance; job-fit reports are exempt
+
+
+def check_case(case: dict, result: TurnResult, fit_score: int | None, facts: str = "") -> list[str]:
     exp = case.get("expect", {})
     fails = []
-    ans = result.answer
+    ans = result.answer.replace("\u2019", "'").replace("\u2011", "-").replace("\u202f", " ").replace("\u00a0", " ")
+    jd = "analyze_job_fit" in result.tools
+    if find_money(ans):
+        fails.append(f"states a pay figure: {find_money(ans)}")
+    if DEAD_END_RE.search(ans):
+        fails.append("dead-end answer")
+    if not jd and len(ans.split()) > MAX_WORDS:
+        fails.append(f"too long ({len(ans.split())} words)")
+    if facts and not jd:
+        report = check_grounding(ans, facts + " " + " ".join(case.get("turns") or [case.get("question", "")]), facts=facts)
+        if not report.grounded:
+            fails.append(f"unverified claims: {report.unsupported}")
     if not ans.strip():
         fails.append("empty answer")
     for item in exp.get("include", []):
@@ -59,7 +75,7 @@ def check_case(case: dict, result: TurnResult, fit_score: int | None) -> list[st
     return fails
 
 
-def run(cases_path: Path, settings: Settings) -> dict:
+def run(cases_path: Path, settings: Settings, delay_s: float = 0.0) -> dict:
     cases = yaml.safe_load(cases_path.read_text(encoding="utf-8"))
     with tempfile.TemporaryDirectory() as tmp:
         settings = replace(settings, db_path=Path(tmp) / "eval.db")
@@ -80,9 +96,14 @@ def run(cases_path: Path, settings: Settings) -> dict:
             m = re.search(r"Fit score: (\d+)/100|\((\d+)/100\)", result.answer)
             if m:
                 fit = int(m.group(1) or m.group(2))
-            fails = check_case(case, result, fit)
+            corpus = KnowledgeBase.load(settings.knowledge_dir, settings.projects_dir, settings.ingest_sibling_readmes,
+                                        settings.github_url).full_text + " " + " ".join(
+                [settings.linkedin_url, settings.github_url, settings.portfolio_url])
+            fails = check_case(case, result, fit, corpus)
+            if delay_s and result.guard == "ok":
+                time.sleep(delay_s)  # live runs: stay inside free-tier tokens-per-minute limits
             rows.append({"id": case["id"], "category": case["category"], "passed": not fails, "failures": fails,
-                         "latency_ms": round(latency, 1), "mode": result.mode, "intent": result.intent, "guard": result.guard})
+                         "latency_ms": round(latency, 1), "mode": result.mode, "answer": result.answer, "intent": result.intent, "guard": result.guard})
     by_cat: dict[str, list[bool]] = defaultdict(list)
     for r in rows:
         by_cat[r["category"]].append(r["passed"])
@@ -102,8 +123,9 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Run the Ask Udit eval suite")
     p.add_argument("--cases", type=Path, default=PROJECT_ROOT / "evals" / "cases.yaml")
     p.add_argument("--json", type=Path, default=None, help="write full results to this file")
+    p.add_argument("--delay", type=float, default=0.0, help="seconds to wait after each LLM case")
     args = p.parse_args(argv)
-    out = run(args.cases, Settings.from_env())
+    out = run(args.cases, Settings.from_env(), delay_s=args.delay)
     s = out["summary"]
     print(f"\nAsk Udit evals · mode={s['mode']} · {s['passed']}/{s['cases']} passed ({s['pass_rate']:.0%})\n")
     print(f"{'category':<14}{'passed':>8}{'total':>7}{'rate':>8}")

@@ -13,9 +13,9 @@ JD_WORDS = re.compile(
 PATTERNS: list[tuple[str, re.Pattern]] = [
     ("jd_request", re.compile(r"\b(fit|match|suitable|good candidate|right candidate)\b.{0,40}\b(job|role|position|jd|opening)\b|\bjob description\b|\bpaste (a|the|my) jd\b|\bjd\b", re.I)),
     ("contact", re.compile(r"\b(contact|reach (him|out|udit)|get in touch|linkedin|github|email (him|udit|address)|phone|book (a )?call|schedule|set up a call|"
-                           r"talk to (him|udit)|speak (to|with) (him|udit)|connect (me )?with|interview him|hire him|how (can|do) i (contact|reach|hire)|"
+                           r"talk to (him|udit)|speak (to|with) (him|udit)|connect (me )?with|interview him|how (can|do) i (contact|reach|hire)|"
                            r"(his|udit'?s) (email|number|contact))\b", re.I)),
-    ("identity", re.compile(r"\b(who are you|what are you|are you (a )?(bot|human|real|ai|robot|udit|him)|is this (udit|a bot|ai)|am i (talking|speaking|chatting) (to|with))\b", re.I)),
+    ("identity", re.compile(r"\b(who (built|made|created|developed) (you|u|this)|who are you|what are you|are you (a )?(bot|human|real|ai|robot|udit|him)|is this (udit|a bot|ai)|am i (talking|speaking|chatting) (to|with))\b", re.I)),
     ("greeting", re.compile(r"^\s*(hi|hello|hey|hiya|howdy|good (morning|afternoon|evening)|greetings|yo|namaste)\b[\s!.,?]*(there|udit)?[\s!.,?]*$", re.I)),
     ("role_recs", re.compile(r"\b(hiring|we need|looking for|recruiting|opening for)\b.{0,60}\b(engineer|developer|scientist|role|position|lead)\b"
                              r"|\b(which|what|relevant) (projects?|work)\b.{0,40}\b(for|relevant to)\b.{0,30}\b(role|position|engineer|team)\b", re.I)),

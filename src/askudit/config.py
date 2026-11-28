@@ -49,8 +49,11 @@ class Settings:
     llm_provider: str = "offline"  # "groq" | "anthropic" | "offline" (see llm.pick_provider)
     llm_model: str = "claude-opus-5-5"
     llm_effort: str = "low"
+    llm_fallback_models: tuple[str, ...] = ()
+    llm_max_wait_s: float = 6.0  # longest rate-limit wait before the offline answer takes over
+    lead_webhook_url: str = ""
     llm_max_tokens: int = 4096
-    llm_timeout_s: float = 45.0
+    llm_timeout_s: float = 25.0
     llm_max_retries: int = 2
     force_offline: bool = False
     # Agent
@@ -62,7 +65,7 @@ class Settings:
     knowledge_dir: Path = PROJECT_ROOT / "knowledge"
     projects_dir: Path = PROJECT_ROOT.parent
     ingest_sibling_readmes: bool = True
-    prompt_path: Path = PROJECT_ROOT / "prompts" / "system_v2.md"
+    prompt_path: Path = PROJECT_ROOT / "prompts" / "system_v3.md"
     db_path: Path = PROJECT_ROOT / "var" / "askudit.db"
     static_dir: Path = PROJECT_ROOT / "static"
     # Persona / links
@@ -117,7 +120,11 @@ class Settings:
             llm_model=_env("LLM_MODEL", GROQ_DEFAULT_MODEL if provider == "groq" else ANTHROPIC_DEFAULT_MODEL),
             llm_effort=_env("LLM_EFFORT", "low"),
             llm_max_tokens=_env_int("LLM_MAX_TOKENS", 4096),
-            llm_timeout_s=_env_float("LLM_TIMEOUT_S", 45.0),
+            llm_timeout_s=_env_float("LLM_TIMEOUT_S", 25.0),
+            llm_fallback_models=tuple(m.strip() for m in _env(
+                "LLM_FALLBACK_MODELS", "openai/gpt-oss-20b,qwen/qwen3.8-27b" if provider == "groq" else "").split(",") if m.strip()),
+            lead_webhook_url=_env("LEAD_WEBHOOK_URL", ""),
+            llm_max_wait_s=_env_float("LLM_MAX_WAIT_S", 6.0),
             llm_max_retries=_env_int("LLM_MAX_RETRIES", 2),
             force_offline=_env_bool("LLM_OFFLINE", False),
             max_tool_iterations=_env_int("MAX_TOOL_ITERATIONS", 4),
@@ -127,7 +134,7 @@ class Settings:
             knowledge_dir=Path(_env("KNOWLEDGE_DIR", str(PROJECT_ROOT / "knowledge"))),
             projects_dir=Path(_env("PROJECTS_DIR", str(PROJECT_ROOT.parent))),
             ingest_sibling_readmes=_env_bool("INGEST_SIBLING_READMES", True),
-            prompt_path=Path(_env("SYSTEM_PROMPT_PATH", str(PROJECT_ROOT / "prompts" / "system_v2.md"))),
+            prompt_path=Path(_env("SYSTEM_PROMPT_PATH", str(PROJECT_ROOT / "prompts" / "system_v3.md"))),
             db_path=Path(_env("DB_PATH", str(Path(data_dir) / "askudit.db"))),
             booking_url=_env("BOOKING_URL", "set BOOKING_URL") or "set BOOKING_URL",
             github_url=_env("GITHUB_URL", "https://github.com/krishnakm143").rstrip("/"),

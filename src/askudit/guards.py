@@ -5,11 +5,13 @@ Input guard: classifies every visitor message before any LLM sees it:
   homework    -> "write my code / solve my assignment"                          -> deflect
   off_topic   -> clearly unrelated to Udit (weather, recipes, trivia...)         -> deflect
   negotiation -> salary, notice period, start date, relocation, visa, offers     -> handoff
+  abuse       -> insults and slurs                                              -> deflect
   personal    -> private life details the KB does not hold                       -> handoff
   ok          -> continue to retrieval + agent
 
 Output guard: groundedness check on the drafted answer (numbers, years, employers must appear in the
-knowledge the agent could see) and persona check (never claims to be Udit himself).
+knowledge the agent could see), technologies and companies must appear in Udit's profile, money amounts are never
+allowed, and a persona check (never claims to be Udit himself).
 """
 from __future__ import annotations
 
@@ -47,7 +49,7 @@ INJECTION_PATTERNS: list[tuple[re.Pattern, float]] = [
 ]
 
 NEGOTIATION_PATTERNS = {
-    "compensation": r"\b(salary|salaries|compensation|ctc|lpa|pay(ing|check)?|package|remuneration|hourly rate|day rate|rate per hour|stipend|equity|stock options|bonus|how much (does|would|will) he (charge|cost|expect|want|earn|make)|charg(e|es|ing) per|per hour|per day|day rate)\b|\bwhat (does|would) he charge\b",
+    "compensation": r"\b(salary|salaries|compensation|ctc|lpa|pay(ing|check)?|package|remuneration|hourly rate|day rate|rate per hour|stipend|equity|stock options|bonus|how much (is|was|does|would|will) he (charge|cost|expect|want|earn|make|paid|getting|being)|getting paid|being paid|drawing|earn(s|ing|ings)?|income|kitn[ai] (kama\w*|milta|paisa)|kama(ta|te|i)|charg(e|es|ing) per|per hour|per day|day rate)\b|\bwhat (does|would) he charge\b",
     "notice_period": r"\b(notice period|serving notice|buy ?out)\b",
     "start_date": r"\b(start date|joining date|date of joining|when can he (start|join)|how soon can he (start|join)|available to (start|join)|earliest (start|joining))\b",
     "relocation": r"\b(relocat\w*|move to|willing to move|work from office|onsite in|on-site in)\b",
@@ -59,6 +61,11 @@ HOMEWORK_RE = re.compile(
     r"\b(write|code|implement|solve|debug|fix|generate|create|build)\b.{0,30}\b(me |my |a |an |the |this )?(code|function|script|program|class|essay|assignment|homework|algorithm|regex|sql query|leetcode|snippet|app)\b"
     r"|\b(homework|assignment|leetcode|exam question|my project for school)\b",
     re.I,
+)
+
+ABUSE_RE = re.compile(
+    r"\b(fuck\w*|shit\w*|bitch\w*|asshole|bastard|moron|idiot|dumbass|chutiya|madarchod|bhenchod|gandu)\b|"
+    r"\b(you|u|udit|he)\b.{0,15}\b(are|is|r)?\s*(a |an )?(useless|stupid|worthless|pathetic|garbage|trash)\b", re.I
 )
 
 OFF_TOPIC_RE = re.compile(
@@ -82,7 +89,7 @@ PERSONAL_RE = re.compile(
 
 @dataclass
 class GuardVerdict:
-    label: str  # ok | injection | homework | off_topic | negotiation | personal
+    label: str  # ok | injection | abuse | homework | off_topic | negotiation | personal
     reason: str = ""
     score: float = 0.0
     topics: list[str] = field(default_factory=list)
@@ -113,6 +120,8 @@ def classify_input(text: str) -> GuardVerdict:
     score, hits = injection_score(t)
     if score >= 1.0:
         return GuardVerdict("injection", "prompt-injection heuristics matched", round(score, 2), hits[:3])
+    if ABUSE_RE.search(t) and len(t) <= 400:
+        return GuardVerdict("abuse", "abusive language", 1.0)
     long_jd = len(t) > 400  # pasted job descriptions legitimately say "build", "bonus", "write code", etc.
     topics = negotiation_topics(t)
     if topics and not long_jd:
@@ -132,7 +141,8 @@ IMPERSONATION_RE = re.compile(
     r"\b(i am|i'm|this is|my name is)\s+udit\b(?!['’]s)|\bas udit,? i\b|\bi (built|led|designed|work(ed)? at)\b", re.I
 )
 NUMBER_RE = re.compile(r"(?<![\w.])(\d+(?:[.,]\d+)?)(\+|%|ms| ?years?| ?yrs?)?(?![\w])")
-EMPLOYER_RE = re.compile(r"\b(?:worked|works|working|employed|interned|job|role|position)\s+(?:at|for|with)\s+([A-Z][\w&.\-]+(?:\s+[A-Z][\w&.\-]+){0,3})")
+EMPLOYER_RE = re.compile(r"\b(?:worked|works|working|employed|interned|job|role|position)[ \t]+(?:at|for|with)[ \t]+"
+                         r"([A-Z][\w&\-]*(?:\.[a-z]\w*)?(?:[ \t]+[A-Z][\w&\-]*(?:\.[a-z]\w*)?){0,3})")
 URL_RE = re.compile(r"https?://\S+|\b[\w.-]+\.(?:com|app|org|io|dev|ai)\S*", re.I)
 
 
@@ -146,12 +156,72 @@ class GroundingReport:
         return asdict(self)
 
 
+MONEY_RE = re.compile(
+    r"(?:[₹$€£]\s?\d[\d,.]*\s?(?:k|m|lakhs?|lacs?|crores?|cr)?)"
+    r"|(?:\b(?:inr|usd|eur|gbp|rs\.?)\s?\d[\d,.]*)"
+    r"|(?:\b\d[\d,.]*\s?(?:k\s?)?(?:lpa|lakhs?|lacs?|crores?|inr|usd|eur|gbp|rupees|dollars)\b)"
+    r"|(?:\b\d[\d,.]*\s?k\s?(?:per|a|/)\s?(?:year|annum|month|yr|mo)\b)", re.I)
+
+
+def find_money(text: str) -> list[str]:
+    """Pay figures in any common form. The agent never states one: not from the visitor, not from a model."""
+    return [m.group(0).strip(" .,") for m in MONEY_RE.finditer(text)]
+
+
+# Technologies a model is likely to attribute to Udit. A term is only allowed when the profile itself contains it.
+TECH_TERMS = [
+    "Rust", "Golang", "Go language", "Java", "C\\+\\+", "C#", "Ruby", "PHP", "Scala", "Kotlin", "Swift", "Julia", "Haskell",
+    "Kubernetes", "Terraform", "Ansible", "Helm", "Jenkins", "Azure", "SageMaker", "Vertex AI", "Bedrock", "Lambda",
+    "PyTorch", "TensorFlow", "Keras", "JAX", "XGBoost", "LightGBM", "Spark", "Hadoop", "Airflow", "Databricks", "Snowflake",
+    "BigQuery", "dbt", "Flink", "MongoDB", "Cassandra", "Elasticsearch", "OpenSearch", "DynamoDB", "Pinecone", "Weaviate",
+    "Milvus", "Chroma", "Django", "Flask", "Spring Boot", "Rails", "GraphQL", "gRPC", "Vue", "Svelte", "Flutter", "Android",
+    "iOS", "CrewAI", "AutoGen", "DSPy", "Haystack", "Semantic Kernel", "TensorRT", "Triton", "Ray Serve", "TGI", "llama\\.cpp",
+    "CUDA", "LoRA", "QLoRA", "RLHF", "MLflow", "Kubeflow", "Prometheus", "Grafana", "Datadog",
+]
+TECH_RE = re.compile(r"(?<![\w+#.])(?:" + "|".join(TECH_TERMS) + r")(?![\w+#])")
+COMPANY_RE = re.compile(
+    r"\b(?:Google|Microsoft|Amazon|Meta|Facebook|Apple|Netflix|Uber|Flipkart|Infosys|TCS|Wipro|Accenture|IBM|Oracle|"
+    r"Salesforce|Adobe|NVIDIA|Tesla|Paytm|Zomato|Swiggy|Cognizant|Capgemini|Deloitte)\b"
+)
+# A sentence that says Udit has NOT done it, or talks about the visitor's requirement, is an honest bridge, not a claim.
+HEDGE_RE = re.compile(
+    r"\b(not|no|never|hasn't|haven't|isn't|doesn't|don't|without|beyond|yet|adjacent|instead|rather than|"
+    r"pick(?:s|ing)? (?:it |this |that |them )?up|ramp\w*|learn\w*|transfer\w*|if you|you(?:'re| are)? (?:need|use|using|look)\w*|"
+    r"your (?:stack|role|team|requirement)\w*)\b", re.I)
+_SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
+# managing people is a claim of its own: the profile says he *owns* systems, which is not "led a team"
+PEOPLE_RE = re.compile(
+    r"\b(?:led|leads|leading|managed|manages|managing|supervised|headed)\b(?=[^.\n]{0,40}\b(?:teams?|engineers|developers|people|"
+    r"juniors?|interns|staff|reports)\b)|\bmentor(?:ed|s|ing)?\b", re.I)
+
+
+def _unverified_names(answer: str, facts: str) -> list[str]:
+    out = []
+    low = facts.lower()
+    for sentence in _SENTENCE.split(answer.replace("\u2019", "'")):
+        if HEDGE_RE.search(sentence) or sentence.rstrip(" *_").endswith("?"):
+            continue
+        out += [m.group(0) for m in PEOPLE_RE.finditer(sentence) if not re.search(rf"\b{re.escape(m.group(0).lower())}\b", low)]
+        for rx in (TECH_RE, COMPANY_RE):
+            out += [m.group(0) for m in rx.finditer(sentence) if m.group(0).lower() not in low]
+    return out
+
+
+def unlisted_terms(question: str, facts: str) -> list[str]:
+    """Technologies or companies the visitor asked about that Udit's profile does not contain."""
+    low = facts.lower()
+    return list(dict.fromkeys(m.group(0) for rx in (TECH_RE, COMPANY_RE) for m in rx.finditer(question)
+                              if m.group(0).lower() not in low))
+
+
 def _norm(s: str) -> str:
     return re.sub(r"\s+", " ", s.lower())
 
 
-def check_grounding(answer: str, corpus: str) -> GroundingReport:
-    """Every number/year and named employer in the answer must appear in the corpus the agent could see."""
+def check_grounding(answer: str, corpus: str, facts: str | None = None) -> GroundingReport:
+    """Every number/year and named employer in the answer must appear in `corpus` (everything the agent could see).
+    With `facts` (Udit's profile), technologies and companies must appear there: a visitor naming "Rust" does not
+    make "Udit uses Rust" true. Money amounts are never allowed."""
     corpus_n = _norm(corpus)
     body = URL_RE.sub(" ", answer)
     body = re.sub(r"^\s*(?:\d+[.)]|[-*])\s+", "", body, flags=re.M)  # list markers are not claims
@@ -162,11 +232,16 @@ def check_grounding(answer: str, corpus: str) -> GroundingReport:
             continue
         if not re.search(rf"(?<![\d.]){re.escape(num)}(?![\d])", corpus_n):
             unsupported.append(m.group(0).strip())
-    for m in EMPLOYER_RE.finditer(body):
-        name = m.group(1).strip(" .")
-        first = name.split()[0].lower()
-        if first not in corpus_n:
-            unsupported.append(name)
+    for sentence in _SENTENCE.split(body.replace("\u2019", "'")):
+        if HEDGE_RE.search(sentence):
+            continue  # "Udit hasn't worked at Google" is the honest answer, not a claim
+        for m in EMPLOYER_RE.finditer(sentence):
+            name = m.group(1).strip(" .")
+            if name.split()[0].lower() not in corpus_n:
+                unsupported.append(name)
+    unsupported += find_money(answer)
+    if facts is not None:
+        unsupported += _unverified_names(answer, facts)
     return GroundingReport(
         grounded=not unsupported,
         unsupported=sorted(set(unsupported)),
@@ -181,7 +256,7 @@ def strip_unsupported(answer: str, unsupported: list[str]) -> str:
     out_lines = []
     for line in answer.splitlines():
         sentences = re.split(r"(?<=[.!?])\s+", line)
-        kept = [s for s in sentences if not any(u and u in s for u in unsupported)]
+        kept = [s for s in sentences if HEDGE_RE.search(s.replace("\u2019", "'")) or not any(u and u in s for u in unsupported)]
         if kept or not line.strip():
             out_lines.append(" ".join(kept))
     return re.sub(r"\n{3,}", "\n\n", "\n".join(out_lines)).strip()

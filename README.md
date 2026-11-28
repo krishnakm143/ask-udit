@@ -48,7 +48,7 @@ the way a production agent should be:
 - **LangGraph runtime**: a `StateGraph` with guard, retrieve, agent, tools, output-guard and respond nodes, conditional edges, a tool-loop cap, a checkpointer-backed memory keyed by `thread_id = session_id`, and a per-node trace
 - **Claude via the official `anthropic` SDK**: `client.messages.stream(...)` with a manual tool loop driven by graph edges, `claude-opus-5-5`, `output_config.effort="low"`, prompt caching on a byte-stable system prompt, `refusal` handling, timeouts and retries, and graceful degradation to offline mode
 - **Six validated tools**: `search_knowledge`, `get_project`, `analyze_job_fit`, `capture_lead`, `suggest_call`, `get_contact_links`. Inputs are parsed as JSON and validated with Pydantic (`extra="forbid"`) before running
-- **Hybrid retrieval**: Okapi BM25 plus TF-IDF cosine, fused with Reciprocal Rank Fusion, over heading-aware chunks of `knowledge/*.md` and auto-ingested sibling-project READMEs
+- **Hybrid retrieval**: Okapi BM25 plus TF-IDF cosine, fused with Reciprocal Rank Fusion, over heading-aware chunks of `knowledge/profile.yaml` and auto-ingested sibling-project READMEs
 - **Streaming UI** with no build step: a safe markdown renderer, source pills, tool activity ("Checking job fit…"), a trace waterfall, JD paste mode, an inline lead form, light and dark themes, keyboard access, mobile layout and `prefers-reduced-motion` support
 - **Embeddable widget**: one `<script>` tag adds a floating launcher and chat panel. It renders in a Shadow DOM so host-page styles cannot leak in or out
 - **Admin dashboard**: conversations, messages, leads, top questions, intent and guard breakdowns, and a conversation viewer with a per-turn trace waterfall
@@ -83,7 +83,7 @@ flowchart LR
     AG <-->|messages.stream + tools| CL[(Claude Opus 5.5)]
     AG -.no key / API down.-> OFF[Offline brain<br/>router + composer]
     R --> KB[(Hybrid index<br/>BM25 + TF-IDF + RRF)]
-    KB --- MD[knowledge/*.md<br/>+ sibling READMEs]
+    KB --- MD[knowledge/profile.yaml<br/>+ sibling READMEs]
     T --> DB[(SQLite<br/>leads · conversation log)]
     Agent --- CP[(Checkpointer<br/>thread_id = session_id)]
     classDef c fill:#dcefe9,stroke:#0e7a6a
@@ -139,7 +139,7 @@ Under the hood this is `graph.stream(..., stream_mode=["custom", "updates"])`, w
 
 ## Persona and guardrail design
 
-The persona lives in a versioned prompt file, [`prompts/system_v2.md`](prompts/system_v2.md). The full knowledge base is appended to it
+The persona lives in a versioned prompt file, [`prompts/system_v3.md`](prompts/system_v3.md). A compact profile is appended to it, and retrieved passages are added per question
 in a sorted, timestamp-free rendering, so the system block is **byte-stable** and carries `cache_control: {"type": "ephemeral"}`.
 Per-request context, such as retrieved chunk ids, the running summary and an intent hint, goes into the user turn after the cache breakpoint.
 
@@ -320,7 +320,7 @@ graph routing (guard → deflect/handoff, tool-loop cap, output-guard strip and 
 ```text
 ask-udit/
 ├── knowledge/              # facts about Udit (from his resume): the agent's only source of truth
-├── prompts/system_v2.md    # versioned persona + rules
+├── prompts/system_v3.md    # versioned persona + rules
 ├── src/askudit/
 │   ├── graph.py            # LangGraph StateGraph: nodes, routing, trace, memory trim
 │   ├── brain.py            # ClaudeBrain (messages.stream + tools) and OfflineBrain

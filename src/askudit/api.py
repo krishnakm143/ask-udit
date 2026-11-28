@@ -41,6 +41,7 @@ class LeadApiIn(BaseModel):
     company: str | None = Field(default=None, max_length=120)
     role: str | None = Field(default=None, max_length=120)
     message: str | None = Field(default=None, max_length=2000)
+    budget: str | None = Field(default=None, max_length=120)
     session_id: str | None = Field(default=None, pattern=SESSION_RE)
     source: Literal["form", "widget", "chat"] = "form"
     website: str | None = Field(default=None, max_length=200)  # honeypot: humans never fill this
@@ -172,7 +173,8 @@ def create_app(settings: Settings | None = None, service: AgentService | None = 
         if body.website:  # bot filled the honeypot: pretend success, store nothing
             return {"ok": True}
         try:
-            lead = CaptureLeadIn(name=body.name, email=body.email, company=body.company, role=body.role, message=body.message)
+            lead = CaptureLeadIn(name=body.name, email=body.email, company=body.company, role=body.role, message=body.message,
+                                 budget=body.budget)
         except ValidationError as exc:
             fields = sorted({str(e["loc"][0]) for e in exc.errors()})
             raise HTTPException(422, f"Please check: {', '.join(fields)}.") from exc

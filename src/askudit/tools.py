@@ -16,6 +16,7 @@ from .guards import EMAIL_RE
 from .jobfit import analyze
 from .knowledge import Chunk, KnowledgeBase
 from .llm import LLMClient
+from .notify import notify_lead
 from .retrieval import HybridRetriever
 from .store import Store
 
@@ -49,6 +50,7 @@ class CaptureLeadIn(BaseModel):
     company: str | None = Field(default=None, max_length=120)
     role: str | None = Field(default=None, max_length=120)
     message: str | None = Field(default=None, max_length=2000)
+    budget: str | None = Field(default=None, max_length=120)
 
     @field_validator("email")
     @classmethod
@@ -190,8 +192,8 @@ class ToolExecutor:
         return out
 
     def _job_fit(self, args: AnalyzeJobFitIn, ctx: dict) -> dict:
-        llm = None if self.llm.offline else self.llm
-        return analyze(args.job_description, self.kb.chunks, llm=llm).as_dict()
+        # no model narrative: it contradicted the computed score ("aligns well" next to 47/100)
+        return analyze(args.job_description, self.kb.chunks, llm=None).as_dict()
 
     def _capture_lead(self, args: CaptureLeadIn, ctx: dict) -> dict:
         lead_id = self.save_lead(args, source=ctx.get("source", "chat"), session_id=ctx.get("session_id"))
@@ -200,8 +202,10 @@ class ToolExecutor:
     def save_lead(self, lead: CaptureLeadIn, source: str, session_id: str | None) -> int:
         lead_id = self.store.add_lead(
             name=lead.name, email=lead.email, company=lead.company, role=lead.role,
-            message=lead.message, source=source, session_id=session_id,
+            message="\n".join(x for x in (lead.message, f"Budget: {lead.budget}" if lead.budget else None) if x) or None,
+            source=source, session_id=session_id,
         )
+        notify_lead(self.settings.lead_webhook_url, {"id": lead_id, **lead.model_dump(), "source": source})
         if self.settings.log_leads:
             # Render's free tier has an ephemeral disk: leads are also emitted as a structured log line so they
             # survive a restart in the platform's log stream. Disable with LOG_LEADS=false.

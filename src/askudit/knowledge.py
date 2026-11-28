@@ -1,9 +1,11 @@
-"""Knowledge base loading: heading-aware chunking of knowledge/*.md plus sibling project READMEs."""
+"""Knowledge base loading: heading-aware chunking of knowledge/profile.yaml plus sibling project READMEs."""
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from .profile import render_profile
 
 _BULLET_LABEL = re.compile(r"^-\s+(?P<label>[^:(]{2,60}?)\s*(?:\((?P<dir>[\w.-]+)\)\s*)?[,:]\s*(?P<body>.+)$")
 
@@ -195,10 +197,9 @@ class KnowledgeBase:
     ) -> KnowledgeBase:
         raw: dict[str, str] = {}
         chunks: list[Chunk] = []
-        for path in sorted(knowledge_dir.glob("*.md")):
-            text = path.read_text(encoding="utf-8")
-            raw[path.name] = text
-            chunks.extend(chunk_markdown(text, path.name))
+        for name, text in render_profile(knowledge_dir / "profile.yaml").items():
+            raw[name] = text
+            chunks.extend(chunk_markdown(text, name))
         if ingest_readmes and projects_dir is not None:
             listed = {c.meta["dir"] for c in chunks if c.meta.get("dir")}
             chunks.extend(load_project_readmes(projects_dir, github_url=github_url, allowed=listed))
@@ -210,6 +211,16 @@ class KnowledgeBase:
     @property
     def full_text(self) -> str:
         return "\n\n".join(f"{c.title}\n{c.text}" for c in self.chunks)
+
+    def core_overview(self) -> str:
+        """Compact profile for the system prompt: who, where, skills, and project names. Project detail reaches the
+        model through per-question retrieval, which keeps each request small enough for free-tier token limits."""
+        core = [c for c in self.chunks if c.id.startswith(("01-profile", "02-experience", "03-skills"))]
+        names = [c.meta.get("label") or c.meta.get("section") or c.title for c in self.chunks
+                 if c.id.startswith(("04-work-projects#", "05-open-source-portfolio#")) and (c.meta.get("label") or c.meta.get("section"))]
+        parts = [f"{c.title}\n{c.text}" for c in core]
+        parts.append("Projects (use search_knowledge or get_project for details): " + "; ".join(dict.fromkeys(names)))
+        return "\n\n".join(parts)
 
     def overview(self) -> str:
         """Byte-stable rendering of the whole KB for the cached system prompt (sorted, no timestamps)."""

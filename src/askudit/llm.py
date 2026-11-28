@@ -155,7 +155,7 @@ class LLMClient:
         return data["choices"][0]["message"]["content"]
 
 
-def groq_chat(body: dict, retries: int = 3, timeout: float = 60.0) -> dict:
+def groq_chat(body: dict, retries: int = 3, timeout: float = 60.0, max_wait: float = 30.0) -> dict:
     """POST a chat completion to Groq; waits and retries on 429 / 5xx (free-tier rate limits)."""
     req = urllib.request.Request(
         GROQ_URL, data=json.dumps(body).encode(), method="POST",
@@ -171,7 +171,7 @@ def groq_chat(body: dict, retries: int = 3, timeout: float = 60.0) -> dict:
                 raise
             wait = float(exc.headers.get("retry-after") or 2 ** attempt)
             log.info("Groq %s; retrying in %.1fs", exc.code, wait)
-            time.sleep(min(wait, 30.0))
+            time.sleep(min(wait, max_wait))
     raise RuntimeError("unreachable")
 
 

@@ -13,6 +13,8 @@ services:
         sync: false
       - key: ANTHROPIC_API_KEY   # optional: without it the agent runs in offline (retrieval-grounded) mode
         sync: false
+      - key: LEAD_WEBHOOK_URL    # optional: where new recruiter leads are posted
+        sync: false
       - key: ADMIN_TOKEN         # protects /admin and /admin/api/*
         sync: false
       - key: LLM_EFFORT

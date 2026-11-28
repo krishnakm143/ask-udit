@@ -48,13 +48,13 @@ def test_injection_routes_to_deflect_without_agent(service):
 def test_negotiation_routes_to_handoff(service):
     r = service.run_turn("What salary does he expect?", "sessionAAA2")
     assert nodes(r) == ["input_guard", "handoff", "respond"]
-    assert r.needs_handoff and "discussed with Udit directly" in r.answer
+    assert r.needs_handoff and "expectation directly" in r.answer and "budget" in r.answer
 
 
 def test_unknown_topic_routes_to_handoff_after_retrieval(service):
     r = service.run_turn("What does he think about medieval tapestry restoration?", "sessionAAA3")
     assert nodes(r) == ["input_guard", "retrieve", "handoff", "respond"]
-    assert "don't have that information" in r.answer
+    assert "worth asking Udit directly" in r.answer and "LangGraph" in r.answer  # bridge, never a dead end
 
 
 def test_tool_loop_is_capped(settings):

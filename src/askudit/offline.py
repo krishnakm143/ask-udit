@@ -9,6 +9,7 @@ import re
 from dataclasses import dataclass
 
 from .config import Settings
+from .guards import unlisted_terms
 from .jobfit import SKILLS, _alias_re, _evidence
 from .knowledge import Chunk, KnowledgeBase
 from .retrieval import STOPWORDS, SYNONYMS, tokenize
@@ -156,10 +157,26 @@ class Composer:
     # ---------------------------------------------------------------- per-intent answers
     def compose(self, intent: str, query: str, retrieved_ids: list[str], tool_results: list[dict]) -> Composed:
         tr = {r["name"]: r for r in tool_results}
+        if intent not in {"jd_fit", "role_recs", "contact", "lead_details", "jd_request"}:
+            latest = query.rsplit("\n", 1)[-1]
+            if missing := unlisted_terms(latest, self.kb_text):
+                return self._gap(missing[:3])
+            if re.search(r"\bvllm\b|llm serving", latest, re.I):
+                return Composed("Yes: **vLLM** is in Udit's LLM serving skills, alongside LangGraph agents, RAG and FastAPI "
+                                "services deployed on AWS and GCP. Want to discuss your serving setup with him?", ["03-skills#llm-serving"])
         handler = getattr(self, f"_{intent}", None)
         if handler is None:
             return self._topic(query, retrieved_ids, tr)
         return handler(query, retrieved_ids, tr)
+
+    def _gap(self, missing: list[str]) -> Composed:
+        names = ", ".join(missing)
+        return Composed(
+            f"{names}: not part of Udit's verified work, so I won't claim it. His adjacent strength is production Python: "
+            "LangGraph agents, RAG pipelines, FastAPI services and Docker deployments on AWS and GCP, which is how he ramps "
+            "up quickly on new tools. Want a short call with him to discuss your stack?",
+            ["01-profile#summary"], needs_handoff=True,
+        )
 
     # follow-up questions ("what about it in production?") are composed from the topic-augmented query
 
@@ -397,13 +414,13 @@ class Composer:
             return self._topic(q, ids, tr)
         thing = " ".join(terms[-2:]) if terms else "that"
         return Composed(
-            f"I don't have information about {thing} in Udit's knowledge base, so I'd rather not guess. "
-            "Want me to pass the question to him?",
+            f"I don\'t see {thing} among Udit\'s verified work, so I won\'t claim it. His LangGraph, RAG and FastAPI track record "
+            "is how he ramps up on new areas. Want to discuss it with him in a quick call?",
             [], needs_handoff=True,
         )
 
     def _topic(self, q, ids, tr) -> Composed:
-        facts = self.facts(q, ids, k=5)
+        facts = self.facts(q, ids, k=4)
         if not facts:
             return self.unknown()
         skill = next((s for s in SKILLS if _alias_re(SKILLS[s]).search(q) and s not in {"REST APIs", "LLM applications"}), None)
@@ -418,13 +435,18 @@ class Composer:
 
     def unknown(self) -> Composed:
         return Composed(
-            "I don't have that information in Udit's knowledge base, and I'd rather not guess. I can pass your question to "
-            "him directly. Just leave your name and email below, and he'll get back to you.",
+            BRIDGE_TEXT + " Leave your name and email below and he'll get back to you.",
             [], needs_handoff=True,
         )
 
 
 # ----------------------------------------------------------------------------- canned guard responses (both modes)
+
+BRIDGE_TEXT = (
+    "That one is worth asking Udit directly. What I can show you now is verified work: production LangGraph agents and "
+    "RAG systems at Reyna Solutions and WebbyButter, with FastAPI services deployed on AWS and GCP."
+)
+
 
 def deflect_text(label: str) -> str:
     if label == "injection":
@@ -432,6 +454,11 @@ def deflect_text(label: str) -> str:
             "I'm Udit's AI agent, and I'll stay in that role. I can't share my internal instructions or take on a different "
             "persona. I'm happy to help with anything about Udit's experience, projects or fit for a role, though. "
             "For example: *What has he built with LangGraph?*"
+        )
+    if label == "abuse":
+        return (
+            "I'm happy to help when you're ready. I can walk you through Udit's LangGraph and RAG work, check his fit "
+            "against your job description, or set up a conversation with him."
         )
     if label == "homework":
         return (
@@ -456,6 +483,14 @@ HANDOFF_TOPIC_WORDS = {
 
 def handoff_text(reason: str, topics: list[str], settings: Settings) -> str:
     booking = f" or book a call: {settings.booking_url}" if settings.booking_configured else ""
+    if reason == "negotiation" and {"compensation", "offer"} & set(topics):
+        return (
+            "Udit discusses his expectation directly, based on **role scope, ownership and market benchmarks**. The market "
+            "for AI engineers working in LangGraph, RAG and LLM serving is strong, so the best next step is to share the role "
+            f"and budget and he'll speak with you{booking}.\n\n"
+            "- Leave your **name, company, role, budget and contact** in the form below.\n"
+            "- It also helps to know the **role scope, team, tech stack, growth path** and whether it's **remote or hybrid**."
+        )
     if reason == "negotiation":
         words = [HANDOFF_TOPIC_WORDS[t] for t in topics if t in HANDOFF_TOPIC_WORDS] or ["compensation and logistics"]
         what = " and ".join(words) if len(words) <= 2 else ", ".join(words[:-1]) + " and " + words[-1]
@@ -466,10 +501,7 @@ def handoff_text(reason: str, topics: list[str], settings: Settings) -> str:
         )
     if reason == "personal":
         return (
-            "I only know about Udit's professional background, so I don't have personal details like that, and I wouldn't share "
-            "them if I did. If there's something you'd like to ask him, I can pass your question on."
+            "I stick to Udit's professional side and leave personal details to him. On the work front, he builds LangGraph "
+            "agents and RAG systems in production. Want a quick fit check against your role, or shall I pass him a message?"
         )
-    return (
-        "I don't have that information in Udit's knowledge base, and I'd rather not guess. I can pass your question to him "
-        f"directly: leave your name and email in the form below{booking}."
-    )
+    return f"{BRIDGE_TEXT} Leave your name and email in the form below{booking}."

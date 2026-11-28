@@ -1,0 +1,111 @@
+# The ONLY source of facts about Udit. The agent, the offline answers, job-fit scoring and the claim validator all
+# read this file. Never put current salary, phone number or other private data here: this repository is public.
+profile:
+  name: Udit Mishra
+  role: Generative AI Engineer (LLM agents, RAG, machine learning, voice AI)
+  experience: "about 3 years of hands-on industry experience building and deploying production ML and LLM systems (since Aug 2023, plus a May–Jun 2023 internship)"
+  location: Vadodara, Gujarat, India
+  linkedin: linkedin.com/in/udit-mishra-89714818a
+  github: github.com/krishnakm143
+  portfolio: portfolio-udit-mishra.netlify.app
+  summary: >-
+    Udit designs and ships production LLM systems: multi-agent pipelines with LangChain and LangGraph, retrieval-augmented
+    generation with vector databases (Qdrant, FAISS, pgvector), embeddings-based classification, and voice conversational AI
+    (STT/TTS). He owns the full lifecycle: data pipelines, model integration and evaluation, feature engineering, FastAPI
+    backends, PostgreSQL, Redis, Neo4j, Docker deployment on AWS and GCP, and multi-provider LLM orchestration across
+    OpenAI, Anthropic, Gemini and open-source models.
+  looking_for: >-
+    Roles in Generative AI / LLM engineering, AI agents, RAG and applied ML. Salary expectations, notice period, start
+    dates, relocation and visa questions are discussed by Udit personally.
+
+experience:
+  - title: "AI Engineer: Reyna Solutions, Vadodara (Oct 2026 – present)"
+    points:
+      - Works on Mori AI, an AI longevity companion. Owns the LangGraph agent runtime, the MCP tool layer, memory, persona scoring and recommendation logic.
+      - "Builds the event-driven backend for the agent: transactional outbox, Kafka/NATS projectors, Postgres read models and Redis, so every tool call writes a business row and an event atomically."
+      - Builds LLM and RAG applications in Python with LangChain, LangGraph and FastAPI.
+      - Implements guardrails, a schema-validated tool gateway, and LangSmith tracing/eval workflows to keep agent behaviour safe, observable and replayable.
+  - title: "Artificial Intelligence Engineer: WebbyButter Technologies Pvt. Ltd., Vadodara (Feb 2024 – Sep 2026)"
+    points:
+      - Architected and deployed multi-agent LLM/ML pipelines using LangGraph and LangChain, integrating 7+ model providers (OpenAI, Anthropic, Gemini, Mistral, Cohere, Ollama, HuggingFace) for production workloads.
+      - "Delivered enterprise AI/ML solutions for production clients including Evenuefy and PharmaSuper.ai: end-to-end ML applications, RAG pipelines, backend APIs, cloud deployments and production support."
+      - Built RAG architectures and embedding-based retrieval pipelines in Python and Jupyter, applying feature engineering and similarity scoring across multiple LLM providers.
+      - Developed and deployed containerized FastAPI applications (Docker Compose) covering REST APIs, embedding services and vector storage layers.
+      - Deployed with Docker on AWS and GCP, with CI/CD through GitHub Actions, AWS CodePipeline and GCP Cloud Build.
+      - "Built the open-source Python SDK Ai_Gateway: fallback routing, latency tracking and response quality scoring for multi-provider LLM deployments."
+  - title: "Software Engineer: WebbyButter Technologies (Aug 2023 – Feb 2024)"
+    points:
+      - Built and maintained JWT-secured REST APIs with Alembic migrations on PostgreSQL.
+      - Maintained GitHub CI/CD workflows and deployed to Docker/VM environments across testing, staging and production.
+  - title: "Frontend Developer Intern: Top-Notch IT Consultant Pvt. Ltd., Vadodara (May 2023 – Jun 2023)"
+    points:
+      - Built responsive React.js single-page apps with reusable components, API integration, hooks and lazy loading.
+
+education:
+  - Master of Computer Applications (MCA), Information Technology, SVIT Vasad, 2025–2027 (expected Apr 2027)
+  - Bachelor of Computer Applications (BCA), Information Technology, Parul University, Vadodara, 2022–2025, CGPA 7.66
+
+certifications:
+  - Artificial Intelligence, Great Learning (neural networks, NLP, ML fundamentals)
+  - Python Programming, IIT Bombay
+
+skills:
+  Machine learning: model evaluation, feature engineering, embeddings, vector similarity search, classification, scikit-learn, NumPy, Pandas, fine-tuning fundamentals
+  LLM and agentic AI: LangChain, LangGraph, LlamaIndex, multi-agent orchestration, prompt engineering, RAG architecture, tool/function calling, MCP
+  LLM serving: vLLM
+  Voice and NLP: STT/TTS integration, real-time voice streaming, embeddings, HuggingFace, NLP
+  Python: Python 3.10+, OOP, FastAPI, async programming, Jupyter
+  Vector and databases: Qdrant, FAISS, pgvector, PostgreSQL, Redis, MySQL, Neo4j
+  DevOps and APIs: Docker, Docker Compose, CI/CD (GitHub Actions), JWT auth, Alembic, REST APIs, Node.js/Express, Kafka/NATS, LangSmith
+  Cloud: AWS, GCP, AWS CodePipeline, GCP Cloud Build
+  Frontend: React.js, Next.js, TypeScript, Angular 19
+
+work_projects:
+  - name: "Mori AI: AI longevity companion (Reyna Solutions)"
+    description: >-
+      Chat-first AI companion that turns meals, sleep, activity and CGM glucose data into predictions and well-timed coaching
+      nudges. LangGraph agent with an 8-stage turn lifecycle (context load, tool dispatch, policy filter, event emit, memory
+      write-back) and an MCP tool surface as the agent's only write path. Data spine: event log as source of truth,
+      transactional outbox to Kafka/NATS, idempotent projectors building read models, and deferred jobs that evaluate
+      predictions after the fact. Persona scoring (SDT + COM-B quiz to archetypes), a Beta/Thompson-sampling intervention
+      recommender, a pgvector RAG knowledge base, and 4-layer guardrails with LangSmith observability.
+  - name: "PharmaSuper.ai: AI/ML assistant for the pharmaceutical industry"
+    description: >-
+      Enterprise AI/ML features using ML models and RAG; backend APIs, vector search pipelines and semantic document
+      retrieval over pharma knowledge; multi-model integration and prompt optimisation to improve response accuracy in production.
+  - name: "Evenuefy: AI-powered event management platform"
+    description: >-
+      AI features for virtual, hybrid and in-person events on LangGraph, Qdrant and Neo4j: LLM conversational assistants for
+      event info, attendee support and navigation; RAG-based document and knowledge search; a matchmaking engine with hybrid
+      scoring, MMR re-ranking and Personalized PageRank; production deployments, CI/CD and cloud infrastructure.
+  - name: "Conversational AI Voice Assistant (full-stack)"
+    description: >-
+      Real-time voice and text AI interface with streaming responses, transcript export and a browser-audio STT/TTS pipeline
+      (Next.js, TypeScript).
+  - name: "LoopMind Memory: production AI memory backend"
+    description: >-
+      Hierarchical memory system with ANN/HNSW retrieval and sub-100ms lookup, on Docker Compose with PostgreSQL, Redis,
+      Qdrant, Neo4j and FastAPI. Tamper-evident append-only storage with a signed audit ledger, JWT auth and a full test suite.
+  - name: "SQL Conversational Agent: NL2SQL + RAG"
+    description: >-
+      Natural-language-to-SQL agent with query validation, sandboxed execution, a feedback/rating system, GPT-4o and
+      Qdrant-powered schema retrieval.
+  - name: "Ai_Gateway (open source)"
+    description: Python SDK for LLM observability, fallback routing and response quality evaluation across OpenAI, Anthropic, Gemini and OSS models.
+
+open_source_intro: >-
+  Each repo runs offline with tests, a Dockerfile and an evaluation script; with a Groq or Anthropic API key the LLM steps
+  run on that provider. Project metrics are measured on synthetic data written for the projects.
+open_source:
+  - {name: TrialMatch, repo: clinical-trial-matcher, area: Healthcare, description: "hybrid BM25 + dense retrieval with RRF and criterion-level LLM eligibility reasoning with evidence; deterministic hard filters; safety-first status logic."}
+  - {name: FinAgent Research, repo: finagent-research, area: Finance, description: "LangGraph multi-agent equity research (planner, parallel analysts, synthesizer, critic loop) with grounded numeric claims and DCF tools."}
+  - {name: ContractGuard, repo: contract-guard, area: Legal, description: "clause segmentation, classification (TF-IDF + logistic regression + LLM refinement), playbook risk scoring and redlines."}
+  - {name: EvalForge, repo: evalforge, area: LLMOps, description: "YAML regression suites, deterministic and LLM-as-judge metrics, baseline comparison and CI gating."}
+  - {name: FraudShield, repo: fraudshield-ml, area: Fintech ML, description: "leakage-safe velocity features, gradient boosting, cost-based thresholds, explanations and PSI drift monitoring."}
+  - {name: PR Sentinel, repo: pr-sentinel, area: Developer tools, description: "AI pull-request reviewer combining AST static analysis with LLM review; SARIF and GitHub Action."}
+  - {name: Socratic Tutor, repo: socratic-tutor, area: EdTech, description: "Bayesian Knowledge Tracing, prerequisite skill graph, Socratic hint ladder with answer-leak guardrail."}
+  - {name: Supply Chain Copilot, repo: supplychain-copilot, area: Retail, description: "quantile demand forecasting with backtesting, inventory policy, LangGraph analyst agent."}
+  - {name: PromptShield, repo: promptshield, area: AI security, description: "layered prompt-injection, jailbreak and PII defense with a guardrail proxy."}
+  - {name: GraphRAG Scholar, repo: graphrag-scholar, area: Research, description: "knowledge-graph RAG for multi-hop questions, compared against vector-only RAG."}
+  - {name: ClaimFlow, repo: claimflow-docai, area: Insurance, description: "agentic claim processing with document extraction, validation, fraud signals and human-in-the-loop."}
+  - {name: Ask Udit, repo: ask-udit, area: AI agents, description: "this agent, built by Udit. A LangGraph agent (Python, FastAPI) with hybrid retrieval, tool calling, job-fit analysis, lead capture and input/output guardrails; the live demo runs on open-weight models served by Groq and is deployed on Render."}

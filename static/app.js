@@ -157,7 +157,7 @@
         status.className = "lead-status err"; status.textContent = "Please add your name and a valid email.";
         return;
       }
-      const payload = { name: data.name.trim(), email: data.email.trim(), company: data.company || null, role: data.role || null,
+      const payload = { name: data.name.trim(), email: data.email.trim(), company: data.company || null, role: data.role || null, budget: data.budget || null,
         message: data.message || null, website: data.website || null, session_id: sessionId(),
         source: document.body.dataset.channel === "widget" ? "widget" : "form" };
       node.querySelector("button").disabled = true;
@@ -177,7 +177,7 @@
   }
 
   // ---------- SSE over fetch ----------
-  async function streamChat(message, view) {
+  async function streamChat(message, view, onStart) {
     const res = await fetch(API + "/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
@@ -187,6 +187,7 @@
       const body = await res.json().catch(() => ({}));
       throw new Error(body.detail && typeof body.detail === "string" ? body.detail : "The agent is unavailable right now (" + res.status + ").");
     }
+    if (onStart) onStart();
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buf = "", done = null;
@@ -237,8 +238,10 @@
     autosize();
     setJdMode(false);
     const view = addAgent();
+    // Render's free tier sleeps when idle: tell the visitor why the first answer is slow
+    const waking = setTimeout(() => view.activity("Waking up the server (free hosting, up to a minute)…"), 5000);
     try {
-      const done = await streamChat(text, view);
+      const done = await streamChat(text, view, () => clearTimeout(waking));
       view.idle();
       if (done) {
         if (!view.text && done.answer) view.replace(done.answer);
@@ -246,9 +249,10 @@
         if (done.needs_handoff) renderLeadForm(view);
       }
     } catch (err) {
-      view.replace(String(err.message || err));
+      view.replace(/fetch|network/i.test(String(err.message || err)) ? "I couldn't reach the server. Please try again in a moment." : String(err.message || err));
       view.idle();
     } finally {
+      clearTimeout(waking);
       busy = false;
       sendBtn.disabled = false;
       input.focus();
