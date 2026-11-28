@@ -139,7 +139,7 @@ Under the hood this is `graph.stream(..., stream_mode=["custom", "updates"])`, w
 
 ## Persona and guardrail design
 
-The persona lives in a versioned prompt file, [`prompts/system_v1.md`](prompts/system_v1.md). The full knowledge base is appended to it
+The persona lives in a versioned prompt file, [`prompts/system_v2.md`](prompts/system_v2.md). The full knowledge base is appended to it
 in a sorted, timestamp-free rendering, so the system block is **byte-stable** and carries `cache_control: {"type": "ephemeral"}`.
 Per-request context, such as retrieved chunk ids, the running summary and an intent hint, goes into the user turn after the cache breakpoint.
 
@@ -320,7 +320,7 @@ graph routing (guard → deflect/handoff, tool-loop cap, output-guard strip and 
 ```text
 ask-udit/
 ├── knowledge/              # facts about Udit (from his resume): the agent's only source of truth
-├── prompts/system_v1.md    # versioned persona + rules
+├── prompts/system_v2.md    # versioned persona + rules
 ├── src/askudit/
 │   ├── graph.py            # LangGraph StateGraph: nodes, routing, trace, memory trim
 │   ├── brain.py            # ClaudeBrain (messages.stream + tools) and OfflineBrain

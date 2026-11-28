@@ -25,5 +25,5 @@ Tamper-evident append-only storage with a signed audit ledger, JWT auth and a fu
 ## SQL Conversational Agent: NL2SQL + RAG
 Natural-language-to-SQL agent with query validation, sandboxed execution, a feedback/rating system, GPT-4o and Qdrant-powered schema retrieval.
 
-## Ai_Gateway (open source, PyPI)
+## Ai_Gateway (open source)
 Python SDK for LLM observability, fallback routing and response quality evaluation across OpenAI, Anthropic, Gemini and OSS models.

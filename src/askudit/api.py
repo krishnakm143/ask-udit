@@ -142,7 +142,7 @@ def create_app(settings: Settings | None = None, service: AgentService | None = 
 
     @app.get("/api/config")
     def public_config():
-        return {"mode": service.mode, "booking_url": settings.booking_url if settings.booking_configured else None,
+        return {"mode": service.mode, "provider": settings.provider, "booking_url": settings.booking_url if settings.booking_configured else None,
                 "linkedin_url": settings.linkedin_url, "github_url": settings.github_url, "portfolio_url": settings.portfolio_url,
                 "version": __version__}
 

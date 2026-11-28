@@ -319,7 +319,8 @@
       config = cfg;
       if (sug.suggestions) renderChips(sug.suggestions);
       const pill = $("#mode-pill");
-      if (pill) pill.textContent = cfg.mode === "llm" ? "Claude-powered" : "offline mode · retrieval-grounded";
+      const names = { groq: "Groq-powered", anthropic: "Claude-powered" };
+      if (pill) pill.textContent = cfg.mode === "llm" ? (names[cfg.provider] || "AI-powered") : "offline mode · retrieval-grounded";
       if (cfg.github_url) { const gh = $("#link-github"); gh.href = cfg.github_url; gh.hidden = false; }
       if (cfg.linkedin_url) $("#link-linkedin").href = cfg.linkedin_url;
     } catch (_) {

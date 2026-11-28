@@ -5,7 +5,7 @@
 - Location: Vadodara, Gujarat, India
 - LinkedIn: linkedin.com/in/udit-mishra-89714818a
 - Current portfolio site: portfolio-udit-mishra.netlify.app
-- Open source: Ai_Gateway on PyPI (pypi.org/project/ai-gateway)
+- Open source: Ai_Gateway, a Python SDK for LLM fallback routing and quality scoring
 
 ## Summary
 Udit designs and ships production LLM systems: multi-agent pipelines with LangChain and LangGraph, retrieval-augmented generation

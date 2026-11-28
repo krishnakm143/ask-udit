@@ -1,5 +1,6 @@
 # Open-source portfolio projects (GitHub)
-Each repo runs end-to-end offline with tests, Docker, CI and an evaluation script; with an API key the LLM steps use Claude.
+Each repo runs end-to-end offline with tests, Docker, CI and an evaluation script; with a Groq or Anthropic API key the LLM steps run on that provider.
+Project metrics are measured on synthetic data written for the projects.
 The build tool may regenerate this file from each project's README; see projects/ for details.
 
 - TrialMatch (clinical-trial-matcher), Healthcare: hybrid BM25 + dense retrieval with RRF and criterion-level LLM eligibility reasoning with evidence; deterministic hard filters; safety-first status logic.
@@ -13,4 +14,5 @@ The build tool may regenerate this file from each project's README; see projects
 - PromptShield (promptshield), AI security: layered prompt-injection, jailbreak and PII defense with a guardrail proxy.
 - GraphRAG Scholar (graphrag-scholar), Research: knowledge-graph RAG for multi-hop questions, compared against vector-only RAG.
 - ClaimFlow (claimflow-docai), Insurance: agentic claim processing with document extraction, validation, fraud signals and human-in-the-loop.
-- Ask Udit (ask-udit): this agent.
+- Ask Udit (ask-udit): this agent, built by Udit. A LangGraph agent (Python, FastAPI) with hybrid retrieval, tool calling, job-fit analysis,
+  lead capture and input/output guardrails; the live demo runs on an open-weight model served by Groq and is deployed on Render.

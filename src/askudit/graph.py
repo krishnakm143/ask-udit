@@ -160,7 +160,10 @@ class AgentGraph:
         return {"retrieved": [h.as_dict() for h in hits], "query": query}
 
     def route_after_retrieve(self, state: AgentState) -> str:
-        if state.get("intent") == "topic":
+        # Only the extractive offline brain needs this gate. An LLM reads the whole knowledge overview in its system
+        # prompt, so a weak retrieval score ("who built u?") must not replace its answer with a canned hand-off.
+        offline = self.brain.name == "offline" or state.get("mode") == "offline-degraded"
+        if offline and state.get("intent") == "topic":
             conf = max((r["cosine"] for r in state.get("retrieved", [])), default=0.0)
             if conf < UNKNOWN_CONFIDENCE:
                 return "handoff"

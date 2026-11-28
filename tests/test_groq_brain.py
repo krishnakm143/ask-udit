@@ -68,3 +68,21 @@ def test_groq_outage_falls_back_to_offline_answer(settings):
     svc, _ = make(settings, [err, err])
     done = list(svc.stream_turn("What does Udit work on?", "groq-session-2"))[-1]
     assert done["answer"]  # the graph degraded to the offline brain instead of erroring
+
+
+def test_weak_knowledge_match_still_reaches_the_llm(settings):
+    svc, chat = make(settings, [reply("I'm Udit's AI agent. Udit built me with LangGraph.")])
+    done = list(svc.stream_turn("who built u ?", "groq-session-3"))[-1]
+    assert len(chat.bodies) == 1, "the LLM was never called"
+    assert "LangGraph" in done["answer"]
+
+
+def test_config_names_the_real_provider(settings):
+    from dataclasses import replace
+
+    from fastapi.testclient import TestClient
+
+    from askudit.api import create_app
+
+    app = create_app(replace(settings, force_offline=False, llm_provider="groq"))
+    assert TestClient(app).get("/api/config").json()["provider"] in {"groq", "offline"}

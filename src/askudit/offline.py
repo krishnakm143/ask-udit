@@ -186,11 +186,11 @@ class Composer:
                 ("Now", "AI Engineer at Reyna Solutions, owning the LangGraph agent runtime, MCP tool layer and memory for Mori AI."),
                 ("Before", "Built multi-agent LangGraph/LangChain pipelines across 7+ model providers at WebbyButter, for clients like Evenuefy and PharmaSuper.ai."),
                 ("Stack", "RAG with Qdrant, FAISS and pgvector; FastAPI, PostgreSQL, Redis, Neo4j and Docker."),
-                ("Open source", "Published the Ai_Gateway SDK on PyPI for multi-provider fallback routing and quality scoring."),
+                ("Open source", "Built the Ai_Gateway SDK for multi-provider fallback routing and quality scoring."),
             ])
             + "\n\nWant me to check his fit for a specific role?",
             ["01-profile#summary", "02-experience#ai-engineer-reyna-solutions-vadodara-oct-2026-pr",
-             "02-experience#artificial-intelligence-engineer-webbybutter-tec", "04-work-projects#ai-gateway-open-source-pypi"],
+             "02-experience#artificial-intelligence-engineer-webbybutter-tec", "04-work-projects#ai-gateway-open-source"],
         )
 
     def _experience(self, q, ids, tr) -> Composed:
@@ -256,12 +256,12 @@ class Composer:
         items = [(c.meta["label"], c.text.split(":", 1)[-1].strip().rstrip(".") + ".") for c in oss[:6]]
         more = len(oss) - 6
         text = (
-            "Besides **Ai_Gateway** on PyPI (multi-provider LLM fallback routing, latency tracking and quality scoring), Udit "
+            "Besides **Ai_Gateway** (multi-provider LLM fallback routing, latency tracking and quality scoring), Udit "
             "maintains a portfolio of open-source AI projects that each run end-to-end with tests, Docker, CI and evals:\n"
             + _bullets(items)
             + (f"\n\n…and {more} more, including this agent. Ask about any one of them." if more > 0 else "")
         )
-        return Composed(text, ["04-work-projects#ai-gateway-open-source-pypi"] + [c.id for c in oss[:6]])
+        return Composed(text, ["04-work-projects#ai-gateway-open-source"] + [c.id for c in oss[:6]])
 
     def _project(self, q, ids, tr) -> Composed:
         res = (tr.get("get_project") or {}).get("result") or {}

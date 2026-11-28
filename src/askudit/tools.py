@@ -215,8 +215,7 @@ class ToolExecutor:
         return {"booking_url": self.settings.booking_url, "configured": self.settings.booking_configured}
 
     def _contact_links(self, args: EmptyIn, ctx: dict) -> dict:
-        links = {"linkedin": self.settings.linkedin_url, "portfolio": self.settings.portfolio_url,
-                 "pypi": "https://pypi.org/project/ai-gateway"}
+        links = {"linkedin": self.settings.linkedin_url, "portfolio": self.settings.portfolio_url}
         if self.settings.github_url:
             links["github"] = self.settings.github_url
         if self.settings.booking_configured:

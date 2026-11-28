@@ -62,7 +62,7 @@ class Settings:
     knowledge_dir: Path = PROJECT_ROOT / "knowledge"
     projects_dir: Path = PROJECT_ROOT.parent
     ingest_sibling_readmes: bool = True
-    prompt_path: Path = PROJECT_ROOT / "prompts" / "system_v1.md"
+    prompt_path: Path = PROJECT_ROOT / "prompts" / "system_v2.md"
     db_path: Path = PROJECT_ROOT / "var" / "askudit.db"
     static_dir: Path = PROJECT_ROOT / "static"
     # Persona / links
@@ -127,7 +127,7 @@ class Settings:
             knowledge_dir=Path(_env("KNOWLEDGE_DIR", str(PROJECT_ROOT / "knowledge"))),
             projects_dir=Path(_env("PROJECTS_DIR", str(PROJECT_ROOT.parent))),
             ingest_sibling_readmes=_env_bool("INGEST_SIBLING_READMES", True),
-            prompt_path=Path(_env("SYSTEM_PROMPT_PATH", str(PROJECT_ROOT / "prompts" / "system_v1.md"))),
+            prompt_path=Path(_env("SYSTEM_PROMPT_PATH", str(PROJECT_ROOT / "prompts" / "system_v2.md"))),
             db_path=Path(_env("DB_PATH", str(Path(data_dir) / "askudit.db"))),
             booking_url=_env("BOOKING_URL", "set BOOKING_URL") or "set BOOKING_URL",
             github_url=_env("GITHUB_URL", "https://github.com/krishnakm143").rstrip("/"),

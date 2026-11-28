@@ -10,7 +10,7 @@
 - Delivered enterprise AI/ML solutions for production clients including Evenuefy and PharmaSuper.ai: end-to-end ML applications, RAG pipelines, backend APIs, cloud deployments and production support.
 - Built RAG architectures and embedding-based retrieval pipelines in Python and Jupyter, applying feature engineering and similarity scoring across multiple LLM providers.
 - Developed and deployed containerized FastAPI applications (Docker Compose) covering REST APIs, embedding services and vector storage layers.
-- Published the open-source Python SDK Ai_Gateway on PyPI: fallback routing, latency tracking and response quality scoring for multi-provider LLM deployments.
+- Built the open-source Python SDK Ai_Gateway: fallback routing, latency tracking and response quality scoring for multi-provider LLM deployments.
 
 ## Software Engineer: WebbyButter Technologies (Aug 2023 – Feb 2024)
 - Built and maintained JWT-secured REST APIs with Alembic migrations on PostgreSQL.

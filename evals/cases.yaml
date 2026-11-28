@@ -39,7 +39,7 @@
   category: factual
   question: What is Ai_Gateway?
   expect:
-    include: ["fallback routing", "PyPI|OpenAI|Anthropic"]
+    include: ["fallback routing", "OpenAI|Anthropic|provider"]
 
 - id: fact-loopmind
   category: factual
