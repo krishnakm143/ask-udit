@@ -28,6 +28,26 @@ SUGGESTIONS = [
     "How can I contact him?",
 ]
 
+JD_PROMPT = "Is he a fit for this job? (paste JD)"
+DEFAULT_FOLLOW_UPS = ["What has Udit built with LangGraph?", "Tell me about his RAG experience", JD_PROMPT]
+# Next questions to offer under an answer, by intent. Each one is answered well in offline mode too.
+FOLLOW_UPS: dict[str, list[str]] = {
+    "experience": ["Tell me about Mori AI", "Tell me about his RAG experience", JD_PROMPT],
+    "years": ["Tell me about Mori AI", "What has Udit built with LangGraph?", JD_PROMPT],
+    "project": ["What has Udit built with LangGraph?", JD_PROMPT, "How can I contact him?"],
+    "jd_fit": ["How can I contact him?", "What has Udit built with LangGraph?"],
+    "contact": ["What has Udit built with LangGraph?", JD_PROMPT],
+    "lead_details": ["What has Udit built with LangGraph?", "Tell me about his RAG experience"],
+    "goodbye": [],
+}
+HANDOFF_FOLLOW_UPS = ["What has Udit built with LangGraph?", JD_PROMPT]
+
+
+def follow_ups(intent: str, guard: str, asked: str) -> list[str]:
+    options = HANDOFF_FOLLOW_UPS if guard in {"negotiation", "personal"} else FOLLOW_UPS.get(intent, DEFAULT_FOLLOW_UPS)
+    asked_l = asked.strip().lower()
+    return [q for q in options if q.lower() != asked_l][:3]
+
 
 def make_checkpointer(settings: Settings):
     """SqliteSaver when langgraph-checkpoint-sqlite is installed, else in-process MemorySaver.
@@ -155,7 +175,7 @@ class AgentService:
             log.exception("failed to log turn")
         log.info("turn", extra={"event": "turn", "session": session_id[:8], "intent": result.intent,
                                 "guard": result.guard, "mode": result.mode, "latency_ms": latency, "tools": result.tools})
-        yield {"type": "done", **result.as_dict()}
+        yield {"type": "done", **result.as_dict(), "follow_ups": follow_ups(result.intent, result.guard, message)}
 
     def run_turn(self, message: str, session_id: str | None = None, channel: str = "api") -> TurnResult:
         done = None
@@ -163,8 +183,8 @@ class AgentService:
             if ev["type"] == "done":
                 done = ev
         assert done is not None
-        done = {k: v for k, v in done.items() if k != "type"}
-        return TurnResult(**done)
+        fields = TurnResult.__dataclass_fields__
+        return TurnResult(**{k: v for k, v in done.items() if k in fields})
 
     def stream_in_thread(self, message: str, session_id: str | None, channel: str, timeout_s: float = 120.0) -> Iterator[dict]:
         """Run the (sync) graph in a worker thread and hand events over a queue - keeps the event loop free."""

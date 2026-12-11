@@ -139,6 +139,14 @@ def test_small_talk_never_opens_the_lead_form_or_cites_sources(service, q):
     assert not r.needs_handoff and r.sources == []
 
 
+def test_done_event_suggests_follow_ups_but_not_the_question_just_asked(service):
+    done = [e for e in service.stream_turn("Tell me about Mori AI", "fu-session-1") if e["type"] == "done"][-1]
+    assert 1 <= len(done["follow_ups"]) <= 3
+    assert all(q.lower() != "tell me about mori ai" for q in done["follow_ups"])
+    bye = [e for e in service.stream_turn("bye", "fu-session-2") if e["type"] == "done"][-1]
+    assert bye["follow_ups"] == []
+
+
 def test_obfuscated_text_is_normalised_before_it_is_stored(service):
     sid = "norm-session-1"
     service.run_turn("Tell me about Ｌａｎｇ​Ｇｒａｐｈ", sid)
