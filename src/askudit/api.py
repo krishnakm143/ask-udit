@@ -11,13 +11,15 @@ from collections.abc import Iterator
 from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from . import PROMPT_VERSION, __version__
 from .config import Settings
+from .guards import clean_text
 from .logging_setup import request_id_var, setup_logging
 from .ratelimit import RateLimiter
 from .service import SUGGESTIONS, AgentService
@@ -32,6 +34,24 @@ class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=12_000)
     session_id: str | None = Field(default=None, pattern=SESSION_RE)
     channel: Literal["web", "widget", "api"] = "web"
+
+    @field_validator("message")
+    @classmethod
+    def _not_blank(cls, v: str) -> str:
+        v = clean_text(v)
+        if not v:
+            raise ValueError("Please type a message.")
+        return v
+
+
+def _validation_message(exc: RequestValidationError) -> str:
+    """A short, human-readable 422 that never echoes the submitted value back (it can be 12k chars, or someone's PII)."""
+    parts = []
+    for err in exc.errors()[:3]:
+        field = ".".join(str(x) for x in err.get("loc", ()) if x != "body") or "body"
+        msg = str(err.get("msg", "invalid value")).removeprefix("Value error, ")
+        parts.append(f"{field}: {msg}")
+    return "; ".join(parts) or "Invalid request."
 
 
 class LeadApiIn(BaseModel):
@@ -62,6 +82,10 @@ def create_app(settings: Settings | None = None, service: AgentService | None = 
     app = FastAPI(title="Ask Udit", version=__version__, description="An AI agent that represents Udit Mishra to recruiters.",
                   docs_url="/api/docs", redoc_url=None)
     app.state.settings, app.state.service = settings, service
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(_request: Request, exc: RequestValidationError):
+        return JSONResponse({"detail": _validation_message(exc)}, status_code=422)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(settings.cors_origins),
@@ -97,9 +121,10 @@ def create_app(settings: Settings | None = None, service: AgentService | None = 
 
     def client_ip(request: Request) -> str:
         if settings.trust_proxy:
-            fwd = request.headers.get("x-forwarded-for")
+            fwd = [p.strip() for p in request.headers.get("x-forwarded-for", "").split(",") if p.strip()]
             if fwd:
-                return fwd.split(",")[0].strip()
+                # left-most is whatever the client sent; N-th from the right is what N trusted proxies appended
+                return fwd[-min(settings.forwarded_hops, len(fwd))] if settings.forwarded_hops else fwd[0]
         return request.client.host if request.client else "unknown"
 
     def rate_limit(request: Request, session_id: str | None = None) -> None:
