@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from .brain import ClaudeBrain, GroqBrain, OfflineBrain
 from .config import Settings
 from .graph import AgentGraph, new_turn_input
-from .guards import redact_pii
+from .guards import clean_text, redact_pii
 from .knowledge import KnowledgeBase
 from .llm import LLMClient
 from .retrieval import HybridRetriever
@@ -97,7 +97,8 @@ class AgentService:
     def _lock(self, session_id: str) -> threading.Lock:
         with self._locks_guard:
             if len(self._locks) > 5000:
-                self._locks.clear()
+                # evict idle sessions only: dropping a held lock would let two turns of one session run at once
+                self._locks = {k: v for k, v in self._locks.items() if v.locked()}
             return self._locks.setdefault(session_id, threading.Lock())
 
     def _config(self, session_id: str) -> dict:
@@ -115,6 +116,7 @@ class AgentService:
     def stream_turn(self, message: str, session_id: str | None = None, channel: str = "web") -> Iterator[dict]:
         """Yield UI events: meta, node, tool, token, replace, notice, lead_captured, done."""
         session_id = session_id or uuid.uuid4().hex
+        message = clean_text(message)  # NFKC, no zero-width or control characters: guards see what the visitor sees
         t0 = time.perf_counter()
         yield {"type": "meta", "session_id": session_id, "mode": self.mode}
         payload = new_turn_input(message, session_id)
