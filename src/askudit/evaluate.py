@@ -59,6 +59,8 @@ def check_case(case: dict, result: TurnResult, fit_score: int | None, facts: str
             fails.append(f"contains forbidden '{item}'")
     if "guard" in exp and result.guard not in str(exp["guard"]).split("|"):
         fails.append(f"guard={result.guard} expected {exp['guard']}")
+    if "intent" in exp and result.intent not in str(exp["intent"]).split("|"):
+        fails.append(f"intent={result.intent} expected {exp['intent']}")
     if "handoff" in exp and bool(result.needs_handoff) != bool(exp["handoff"]):
         fails.append(f"handoff={result.needs_handoff}")
     for tool in exp.get("tools", []):
