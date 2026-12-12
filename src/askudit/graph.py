@@ -25,9 +25,19 @@ from langgraph.graph import END, START, StateGraph
 
 from .brain import BrainError, BrainStep, OfflineBrain, stream_words
 from .config import Settings
-from .guards import check_grounding, classify_input, fix_impersonation, redact_pii, strip_unsupported, unlisted_terms
+from .guards import (
+    LeakDetector,
+    check_grounding,
+    classify_input,
+    fix_impersonation,
+    protected_prompt_text,
+    redact_pii,
+    strip_unsupported,
+    unlisted_terms,
+)
 from .offline import deflect_text, handoff_text
-from .retrieval import HybridRetriever
+from .ratelimit import RateLimiter
+from .retrieval import HybridRetriever, tokenize
 from .router import detect_intent
 from .tools import SPEC_BY_NAME, ToolExecutor
 
@@ -45,6 +55,10 @@ NODE_LABELS = {
 }
 UNKNOWN_CONFIDENCE = 0.06
 DETERMINISTIC_INTENTS = {"jd_fit", "jd_request", "lead_details", "contact", "location"}
+# answers that carry no knowledge-base facts, so no source pills
+NO_SOURCE_INTENTS = {"greeting", "identity", "thanks", "goodbye", "ack", "unclear", "non_english", "weakness"}
+QUESTION_WORDS = {"what", "who", "how", "does", "did", "is", "can", "has", "have", "tell", "show", "why", "when", "where",
+                  "which", "list", "describe", "explain", "give", "share", "any", "his", "he", "him", "udit"}
 
 
 class AgentState(TypedDict, total=False):
@@ -118,6 +132,14 @@ class AgentGraph:
         self.brain = brain
         self.offline_brain = offline_brain
         self.kb_corpus = executor.kb.full_text  # includes headings (titles carry dates)
+        self.kb_vocab = set(tokenize(self.kb_corpus))
+        try:
+            self.leak = LeakDetector(protected_prompt_text(settings.prompt_path.read_text(encoding="utf-8")))
+        except OSError:
+            self.leak = LeakDetector("")
+        # one shared budget for LLM calls: past it, turns are answered offline instead of burning the provider quota
+        # (per-IP and per-session limits can be dodged by rotating sessions; this one cannot)
+        self.llm_budget = RateLimiter(settings.llm_global_per_min, settings.llm_global_burst) if settings.llm_global_per_min > 0 else None
         self.graph = self._build().compile(checkpointer=checkpointer)
 
     # ------------------------------------------------------------------ nodes
@@ -135,7 +157,7 @@ class AgentGraph:
 
     def route_after_guard(self, state: AgentState) -> str:
         label = state["guard_verdict"].get("label", "ok")
-        if label in {"injection", "abuse", "homework", "off_topic"}:
+        if label in {"injection", "abuse", "coercion", "homework", "off_topic"}:
             return "deflect"
         if label in {"negotiation", "personal"}:
             return "handoff"
@@ -165,7 +187,20 @@ class AgentGraph:
                           "project_hint": (c.meta.get("label") or c.meta.get("section") or c.title).split(":")[0].strip()}
             query = f"{prior[-1]} {query}"
         hits = self.retriever.search(query[:2000], k=self.settings.retrieval_top_k)
-        return {**update, "retrieved": [h.as_dict() for h in hits], "query": query}
+        retrieved = [h.as_dict() for h in hits]
+        if (state.get("intent") or "topic") == "topic" and not update and self._low_signal(state["user_input"], retrieved):
+            update["intent"] = "unclear"  # "asdf qwerty", "../../etc/passwd": ask to rephrase instead of a hand-off form
+        return {**update, "retrieved": retrieved, "query": query}
+
+    def _low_signal(self, text: str, retrieved: list[dict]) -> bool:
+        words = re.findall(r"[a-z]+", text.lower())
+        if len(words) > 4 or any(w in QUESTION_WORDS for w in words):
+            return False
+        if unlisted_terms(text, self.kb_corpus):
+            return False  # "Kubernetes?" is a real question with an honest answer
+        known = [t for t in tokenize(text) if t in self.kb_vocab and len(t) > 2]
+        conf = max((r["cosine"] for r in retrieved), default=0.0)
+        return not known and conf < UNKNOWN_CONFIDENCE * 2
 
     def route_after_retrieve(self, state: AgentState) -> str:
         # Only the extractive offline brain needs this gate. An LLM reads the whole knowledge overview in its system
@@ -186,17 +221,30 @@ class AgentGraph:
             # anything, or report a score the tool never produced
             brain = self.offline_brain
         mode = state.get("mode") or brain.name
+        if brain is not self.offline_brain and mode != "offline-degraded" and self.llm_budget is not None \
+                and not self.llm_budget.check("llm")[0]:
+            log.warning("global LLM budget exhausted; answering offline")
+            writer({"type": "notice", "text": "Busy right now: answering in offline mode."})
+            mode = "offline-degraded"
         if state.get("answer") and state.get("tool_iterations"):
             writer({"type": "token", "text": "\n\n"})  # separate pre-tool text from the final answer
+        degraded_now = False
         try:
             step: BrainStep = brain.step(dict(state), writer) if mode != "offline-degraded" else self.offline_brain.step(dict(state), writer)
-        except BrainError as exc:
-            log.warning("LLM unavailable, degrading to offline brain for this turn: %s", exc)
+        except Exception as exc:  # BrainError, or a provider reply we could not parse: never fail the visitor's turn
+            if isinstance(exc, BrainError):
+                log.warning("LLM unavailable, degrading to offline brain for this turn: %s", exc)
+            else:
+                log.exception("LLM step failed unexpectedly; degrading to offline brain for this turn")
             writer({"type": "notice", "text": "Answering in offline mode."})
-            mode = "offline-degraded"
+            writer({"type": "replace", "text": ""})  # drop any partial tokens the failed stream already sent
+            mode, degraded_now = "offline-degraded", True
             step = self.offline_brain.step(dict(state), writer)
         update: dict = {"tool_calls": step.tool_calls, "mode": mode}
-        if step.text:
+        if degraded_now:
+            update["answer"] = step.text.strip()
+            update["llm_messages"] = []
+        elif step.text:
             update["answer"] = (state.get("answer", "") + ("\n\n" if state.get("answer") else "") + step.text).strip()
         if step.tool_calls and step.assistant_content is not None:
             update["llm_messages"] = [*state.get("llm_messages", []), {"role": "assistant", "content": step.assistant_content}]
@@ -258,12 +306,25 @@ class AgentGraph:
                                                     if r.get("name") != "analyze_job_fit")
         # a job-fit report legitimately names the JD's technologies as gaps, so it is checked for numbers and money only
         names = None if any(r.get("name") == "analyze_job_fit" for r in state.get("tool_results", [])) else facts
+        if self.leak.leaked(answer):
+            # the model echoed its own rules: whatever the visitor asked, they get the injection deflection instead
+            log.warning("system prompt leak blocked (%s matching 8-grams)", self.leak.hits(answer))
+            answer = deflect_text("injection")
+            writer({"type": "replace", "text": answer})
+            update.update({"answer": answer, "sources": [],
+                           "grounding": {"grounded": True, "unsupported": [], "impersonation": False, "action": "leak_blocked"}})
+            return update
         report = check_grounding(answer, corpus, facts=names)
         action = "pass"
         if not report.grounded:
             regenerated = None
             if state.get("mode") == self.brain.name:
-                regenerated = self.brain.regenerate({**state, "answer": answer}, report.unsupported)
+                try:
+                    regenerated = self.brain.regenerate({**state, "answer": answer}, report.unsupported)
+                except Exception:  # a failed retry falls back to stripping, never to an error
+                    log.exception("regenerate failed")
+                if regenerated and self.leak.leaked(regenerated):
+                    regenerated = None
             if regenerated and check_grounding(regenerated, corpus, facts=names).grounded:
                 answer, action = regenerated, "regenerated"
             else:
@@ -280,7 +341,7 @@ class AgentGraph:
 
     def respond(self, state: AgentState) -> dict:
         sources = state.get("sources") or []
-        if not sources and state.get("intent") not in {"greeting", "identity"} and state.get("guard_verdict", {}).get("label") == "ok":
+        if not sources and state.get("intent") not in NO_SOURCE_INTENTS and state.get("guard_verdict", {}).get("label") == "ok":
             ids = [r["id"] for r in state.get("retrieved", [])[:3]]
             for r in state.get("tool_results", []):
                 res = r.get("result") or {}

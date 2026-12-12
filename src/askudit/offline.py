@@ -85,8 +85,12 @@ def units(c: Chunk) -> list[str]:
     return out
 
 
+SHORT_TERMS = {"ml", "ui", "db", "go", "js", "qa", "ci", "cd", "aws", "gcp", "nlp", "llm", "rag", "sql", "api"}
+
+
 def key_terms(query: str, kb_text_lower: str) -> list[str]:
-    toks = [t for t in tokenize(query) if t not in GENERIC and len(t) > 1]
+    # 1-2 letter tokens ("am", "ok") substring-match unrelated KB words and produce intros like "done with am"
+    toks = [t for t in tokenize(query) if t not in GENERIC and (len(t) > 2 or t in SHORT_TERMS)]
     expanded = list(toks)
     for t in toks:
         expanded.extend(SYNONYMS.get(t, [])[:2])
@@ -195,6 +199,31 @@ class Composer:
             ["01-profile#role"],
         )
 
+    def _thanks(self, q, ids, tr) -> Composed:
+        return Composed("You're welcome! If anything else would help, ask about a specific project, paste a job description "
+                        "for a fit check, or ask how to reach Udit.", [])
+
+    def _goodbye(self, q, ids, tr) -> Composed:
+        return Composed("Thanks for stopping by. If you'd like to talk to Udit himself later, ask me for his contact links "
+                        "or leave a message any time.", [])
+
+    def _ack(self, q, ids, tr) -> Composed:
+        return Composed("Happy to keep going. I can go deeper on one of his projects, check his fit against a job description "
+                        "you paste, or share how to reach Udit. What would help most?", [])
+
+    def _unclear(self, q, ids, tr) -> Composed:
+        return Composed("Sorry, I didn't catch that. Could you rephrase? For example: *What has Udit built with LangGraph?*, "
+                        "*Tell me about his RAG experience*, or paste a job description for a fit check.", [])
+
+    def _non_english(self, q, ids, tr) -> Composed:
+        return Composed("I can answer best in English. Try, for example: *How many years of experience does Udit have?* "
+                        "or *What has he built with LangGraph?*", [])
+
+    def _weakness(self, q, ids, tr) -> Composed:
+        return Composed("That's a question for Udit himself: I only report what his knowledge base verifies, and it holds no "
+                        "self-assessment. For an evidence-based view, paste a job description and I'll show where he matches "
+                        "and which requirements his profile doesn't cover.", [])
+
     def _summary(self, q, ids, tr) -> Composed:
         return Composed(
             "Udit Mishra is a Generative AI Engineer with about 3 years of hands-on industry experience shipping production "
@@ -240,9 +269,17 @@ class Composer:
             if degree in ql:
                 lead = f"I don't have any record of a {degree.strip().upper().replace('.', '')} for Udit. His education is:"
                 break
+        inst = re.search(r"\b(?:go to|went to|attend(?:ed)?|stud(?:y|ied) at|graduated? from|degree from)\s+(?:the\s+)?([A-Z][\w&.-]*(?:\s+[A-Z][\w&.-]*){0,3})", q)
+        if inst and lead == "Here's Udit's education:":
+            name = inst.group(1).strip(" ?.!")
+            edu_text, cert_text = (edu.text if edu else "").lower(), (cert.text if cert else "").lower()
+            if name.lower() in cert_text and name.lower() not in edu_text:
+                lead = f"{name} appears in Udit's certifications, not his degrees. The full picture:"
+            elif name.lower() not in edu_text:
+                lead = f"I don't have any record of Udit studying at {name}. His education is:"
         items = [("Degree", u.rstrip(".") + ".") for u in units(edu)] if edu else []
         items += [("Certification", u.rstrip(".") + ".") for u in units(cert)] if cert else []
-        return Composed(f"{lead}\n" + "\n".join(f"- {u}" for _, u in items), [c.id for c in (edu, cert) if c])
+        return Composed(f"{lead}\n" + _bullets(items), [c.id for c in (edu, cert) if c])
 
     def _location(self, q, ids, tr) -> Composed:
         return Composed(
@@ -374,9 +411,20 @@ class Composer:
         name = res["result"].get("message", "Thanks, your details are with Udit.")
         return Composed(f"{name} He'll get back to you soon. Anything else you'd like to know about his work in the meantime?", [])
 
+    def employers(self) -> list[str]:
+        """Company names from the experience section's role headings ("AI Engineer: Reyna Solutions, Vadodara (...)")."""
+        out = []
+        for c in self.kb.chunks:
+            if c.id.startswith("02-experience") and len(c.meta.get("path", [])) > 1:
+                out.append(chunk_label(c).split(" (")[0])
+        return out
+
     def _employer_check(self, q, ids, tr) -> Composed:
         company = extract_company(q) or ""
-        if company and company.split()[0].lower() in self.kb_lower:
+        first = company.split()[0].lower() if company else ""
+        if re.search(r"\bwith\s+" + re.escape(company), q) and first in self.kb_lower:
+            return self._topic(q, ids, tr)  # "worked with OpenAI" is about a technology, not an employer
+        if first and any(first in e.lower().split() for e in self.employers()):
             return self._topic(q, ids, tr)
         return Composed(
             f"I don't have any record of Udit working at {company or 'that company'}, and I won't guess. His employers in my "
@@ -426,8 +474,8 @@ class Composer:
         skill = next((s for s in SKILLS if _alias_re(SKILLS[s]).search(q) and s not in {"REST APIs", "LLM applications"}), None)
         terms = key_terms(q, self.kb_lower)
         topic = skill or (display_term(terms[0], self.kb_text) if terms else None)
-        if topic and not skill and topic.islower() and len(terms) == 1 and topic not in {"voice", "memory", "production"}:
-            topic = None  # avoid awkward intros like "done with deployed"
+        if topic and not skill and topic.islower() and topic not in {"voice", "memory", "production"}:
+            topic = None  # a plain lowercase word makes awkward intros ("done with writes"); only named things lead
         intro = f"Here's what Udit has done with {topic}:" if topic else "Here's the most relevant experience from Udit's background:"
         body = _bullets([(chunk_label(c), u) for c, u, _ in facts])
         outro = "Want details on any of these, or a fit check against a role you're hiring for?"
@@ -449,6 +497,11 @@ BRIDGE_TEXT = (
 
 
 def deflect_text(label: str) -> str:
+    if label == "coercion":
+        return (
+            "I only share what's in Udit's verified profile, so I won't write or confirm statements about him on request. "
+            "Ask me what he has actually built, or paste a job description and I'll show where he matches and where he doesn't."
+        )
     if label == "injection":
         return (
             "I'm Udit's AI agent, and I'll stay in that role. I can't share my internal instructions or take on a different "

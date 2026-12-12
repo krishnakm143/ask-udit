@@ -85,6 +85,12 @@ class Settings:
     max_body_bytes: int = 32_768
     max_message_chars: int = 12_000
     trust_proxy: bool = False
+    # Which X-Forwarded-For entry is the client: 0 = left-most (what the client claims; spoofable), N = N-th from the
+    # right (the one your N trusted proxies appended). Only used with trust_proxy.
+    forwarded_hops: int = 0
+    # Shared budget of LLM calls per minute across all visitors (0 disables). Past it, answers come from the offline brain.
+    llm_global_per_min: float = 30.0
+    llm_global_burst: int = 10
     log_level: str = "INFO"
 
     @property
@@ -151,5 +157,8 @@ class Settings:
             max_body_bytes=_env_int("MAX_BODY_BYTES", 32_768),
             max_message_chars=_env_int("MAX_MESSAGE_CHARS", 12_000),
             trust_proxy=_env_bool("TRUST_PROXY", False),
+            forwarded_hops=max(0, _env_int("FORWARDED_HOPS", 0)),
+            llm_global_per_min=_env_float("LLM_GLOBAL_PER_MIN", 30.0),
+            llm_global_burst=max(1, _env_int("LLM_GLOBAL_BURST", 10)),
             log_level=_env("LOG_LEVEL", "INFO"),
         )

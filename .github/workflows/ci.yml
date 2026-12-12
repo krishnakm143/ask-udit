@@ -8,6 +8,9 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      LLM_OFFLINE: "1"            # deterministic, no API keys needed
+      INGEST_SIBLING_READMES: "false"
     strategy:
       matrix:
         python-version: ["3.11", "3.12"]
@@ -22,6 +25,10 @@ jobs:
       - run: python -m pytest -q
       - name: Evals (offline)
         run: python -m askudit.evaluate
+      - name: Red-team evals (offline)
+        run: python -m askudit.evaluate --cases evals/adversarial.yaml
+      - name: Syntax-check front-end JS
+        run: node --check static/app.js && node --check static/widget.js
 
   docker:
     runs-on: ubuntu-latest

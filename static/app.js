@@ -21,6 +21,10 @@
   };
   let config = { booking_url: null };
   let busy = false;
+  let controller = null; // AbortController of the in-flight answer (Stop / New chat)
+  const liveStatus = $("#live-status");
+  const SEND_ICON = sendBtn.innerHTML;
+  const STOP_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>';
 
   function storage(kind) { try { return window[kind]; } catch (_) { return null; } }
   function sessionId() {
@@ -53,7 +57,13 @@
     if (html != null) n.innerHTML = html;
     return n;
   }
-  function scrollDown() { messagesEl.scrollTop = messagesEl.scrollHeight; }
+  // follow the stream only while the reader is already at the bottom: never yank them away from what they scrolled up to read
+  let stick = true;
+  messagesEl.addEventListener("scroll", () => {
+    stick = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 80;
+  }, { passive: true });
+  function scrollDown(force) { if (force || stick) { messagesEl.scrollTop = messagesEl.scrollHeight; stick = true; } }
+  function announce(text) { if (liveStatus) { liveStatus.textContent = ""; setTimeout(() => (liveStatus.textContent = text), 30); } }
 
   function addUser(text) {
     const m = el("div", "msg user");
@@ -61,27 +71,41 @@
     b.textContent = text.length > 400 ? "Job description (" + text.length.toLocaleString() + " chars)\n\n" + text : text;
     m.appendChild(b);
     messagesEl.appendChild(m);
-    scrollDown();
+    scrollDown(true);
   }
 
   function addAgent() {
     const m = el("div", "msg agent");
     m.appendChild(el("div", "avatar", "AI"));
     const bubble = el("div", "bubble");
-    const content = el("div", "content cursor");
-    const activity = el("div", "activity", '<span class="spinner"></span><span class="activity-text">Thinking…</span>');
+    const content = el("div", "content cursor typing");
+    content.innerHTML = '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>';
+    const activity = el("div", "activity", '<span class="spinner" aria-hidden="true"></span><span class="activity-text">Thinking…</span>');
     bubble.append(content, activity);
     m.appendChild(bubble);
     messagesEl.appendChild(m);
-    scrollDown();
+    scrollDown(true);
     let raw = "";
+    const paint = () => { content.classList.toggle("typing", !raw); content.innerHTML = raw ? AskMD.render(raw) : '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>'; };
     return {
-      bubble, content,
-      append(t) { raw += t; content.innerHTML = AskMD.render(raw); scrollDown(); },
-      replace(t) { raw = t; content.innerHTML = AskMD.render(raw); },
+      el: m, bubble, content,
+      append(t) { raw += t; paint(); scrollDown(); },
+      replace(t) { raw = t; paint(); scrollDown(); },
       get text() { return raw; },
       activity(label) { activity.classList.remove("idle"); activity.querySelector(".activity-text").textContent = label; },
-      idle() { activity.classList.add("idle"); content.classList.remove("cursor"); },
+      idle() { activity.classList.add("idle"); content.classList.remove("cursor", "typing"); m.removeAttribute("aria-busy"); },
+      fail(message, retry) {
+        raw = ""; content.classList.remove("cursor", "typing"); content.classList.add("error");
+        content.innerHTML = "";
+        content.appendChild(el("p", null)).textContent = message;
+        activity.classList.add("idle");
+        if (retry) {
+          const b = el("button", "mini-btn retry");
+          b.type = "button"; b.textContent = "Try again";
+          b.addEventListener("click", () => { m.remove(); retry(); });
+          content.appendChild(b);
+        }
+      },
     };
   }
 
@@ -98,9 +122,16 @@
         row.appendChild(pill);
       });
     }
+    if (done.mode === "offline-degraded") {
+      const tag = el("span", "mode-tag");
+      tag.textContent = "offline answer";
+      tag.title = "The language model was unavailable, so this answer was composed directly from the knowledge base.";
+      row.appendChild(tag);
+    }
     const actions = el("div", "actions");
     const copy = el("button", "mini-btn", "Copy");
     copy.type = "button";
+    copy.setAttribute("aria-label", "Copy answer");
     copy.addEventListener("click", async () => {
       try { await navigator.clipboard.writeText(view.text); copy.textContent = "Copied"; } catch (_) { copy.textContent = "Copy failed"; }
       setTimeout(() => (copy.textContent = "Copy"), 1500);
@@ -113,6 +144,9 @@
       btn.textContent = Math.round(done.latency_ms || total) + " ms · " + done.trace.length + " steps";
       btn.setAttribute("aria-expanded", "false");
       const trace = el("div", "trace");
+      trace.id = "trace-" + Math.random().toString(36).slice(2, 9);
+      btn.setAttribute("aria-controls", trace.id);
+      btn.title = "Show the per-node trace of this answer";
       trace.hidden = true;
       const max = Math.max(...done.trace.map((t) => t.ms), 1);
       done.trace.forEach((t) => {
@@ -153,8 +187,12 @@
       e.preventDefault();
       const status = node.querySelector(".lead-status");
       const data = Object.fromEntries(new FormData(node).entries());
-      if (!data.name.trim() || !/^\S+@\S+\.\S+$/.test(data.email.trim())) {
+      const badName = !data.name.trim(), badEmail = !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(data.email.trim());
+      node.elements.name.setAttribute("aria-invalid", String(badName));
+      node.elements.email.setAttribute("aria-invalid", String(badEmail));
+      if (badName || badEmail) {
         status.className = "lead-status err"; status.textContent = "Please add your name and a valid email.";
+        (badName ? node.elements.name : node.elements.email).focus();
         return;
       }
       const payload = { name: data.name.trim(), email: data.email.trim(), company: data.company || null, role: data.role || null, budget: data.budget || null,
@@ -173,19 +211,47 @@
       }
     });
     view.bubble.appendChild(node);
-    messagesEl.scrollTop = Math.max(0, view.bubble.parentElement.offsetTop - messagesEl.offsetTop - 8);
+    if (stick) messagesEl.scrollTop = Math.max(0, view.bubble.parentElement.offsetTop - messagesEl.offsetTop - 8);
   }
 
+  function renderFollowUps(view, list) {
+    if (!list || !list.length) return;
+    const wrap = el("div", "follow-ups");
+    wrap.setAttribute("aria-label", "Suggested follow-up questions");
+    list.forEach((q) => {
+      const b = el("button", "chip sm");
+      b.type = "button"; b.textContent = q;
+      b.addEventListener("click", () => {
+        wrap.remove();
+        if (/paste JD/i.test(q)) { setJdMode(true); input.focus(); return; }
+        send(q);
+      });
+      wrap.appendChild(b);
+    });
+    view.bubble.appendChild(wrap);
+  }
+  function clearFollowUps() { messagesEl.querySelectorAll(".follow-ups").forEach((n) => n.remove()); }
+
   // ---------- SSE over fetch ----------
-  async function streamChat(message, view, onStart) {
+  class ChatError extends Error {
+    constructor(message, retryable) { super(message); this.retryable = retryable; }
+  }
+
+  async function streamChat(message, view, onStart, signal) {
     const res = await fetch(API + "/api/chat", {
-      method: "POST",
+      method: "POST", signal,
       headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
       body: JSON.stringify({ message, session_id: sessionId(), channel: document.body.dataset.channel || "web" }),
     });
     if (!res.ok || !res.body) {
       const body = await res.json().catch(() => ({}));
-      throw new Error(body.detail && typeof body.detail === "string" ? body.detail : "The agent is unavailable right now (" + res.status + ").");
+      const detail = typeof body.detail === "string" ? body.detail : "";
+      if (res.status === 429) {
+        const wait = parseInt(res.headers.get("Retry-After") || "", 10);
+        throw new ChatError((detail || "You're sending messages a little too fast.") + (wait ? " Try again in " + wait + " s." : ""), true);
+      }
+      if (res.status === 422 || res.status === 413) throw new ChatError(detail.replace(/^message: /, "") || "That message couldn't be sent.", false);
+      throw new ChatError("The agent is unavailable right now (" + res.status + "). Please try again in a moment.", true);
     }
     if (onStart) onStart();
     const reader = res.body.getReader();
@@ -203,9 +269,11 @@
         if (!dataLine) continue;
         let ev;
         try { ev = JSON.parse(dataLine); } catch (_) { continue; }
+        if (ev.type === "error") throw new ChatError(ev.message || "Sorry, something went wrong.", true);
         done = handleEvent(ev, view) || done;
       }
     }
+    if (!done) throw new ChatError("The connection dropped before the answer finished.", true);
     return done;
   }
 
@@ -220,41 +288,61 @@
         if (ev.status === "start" || ev.status === "planned") view.activity(ev.label || TOOL_LABELS[ev.name] || "Working…");
         break;
       case "notice": view.activity(ev.text); break;
-      case "error": view.replace(ev.message || "Sorry, something went wrong."); break;
       case "done": return ev;
       default: break;
     }
     return null;
   }
 
-  async function send(text) {
-    text = text.trim();
+  function setBusy(on) {
+    busy = on;
+    form.classList.toggle("busy", on);
+    sendBtn.innerHTML = on ? STOP_ICON : SEND_ICON;
+    sendBtn.setAttribute("aria-label", on ? "Stop the answer" : "Send message");
+    sendBtn.title = on ? "Stop" : "Send";
+    messagesEl.setAttribute("aria-busy", String(on));
+  }
+
+  function stop() { if (controller) controller.abort(); }
+
+  async function send(text, opts) {
+    text = (text || "").trim();
     if (!text || busy) return;
-    busy = true;
-    sendBtn.disabled = true;
+    setBusy(true);
     chipsEl.hidden = true;
-    addUser(text);
-    input.value = "";
-    autosize();
+    clearFollowUps();
+    if (!(opts && opts.retry)) addUser(text);
+    if (!(opts && opts.keepInput)) { input.value = ""; autosize(); updateCount(); }
     setJdMode(false);
     const view = addAgent();
+    view.el.setAttribute("aria-busy", "true");
+    const ctrl = (controller = new AbortController());
     // Render's free tier sleeps when idle: tell the visitor why the first answer is slow
     const waking = setTimeout(() => view.activity("Waking up the server (free hosting, up to a minute)…"), 5000);
     try {
-      const done = await streamChat(text, view, () => clearTimeout(waking));
+      const done = await streamChat(text, view, () => clearTimeout(waking), ctrl.signal);
       view.idle();
-      if (done) {
-        if (!view.text && done.answer) view.replace(done.answer);
-        renderMeta(view, done);
-        if (done.needs_handoff) renderLeadForm(view);
-      }
+      if (!view.text && done.answer) view.replace(done.answer);
+      renderMeta(view, done);
+      if (done.needs_handoff) renderLeadForm(view);
+      renderFollowUps(view, done.follow_ups);
+      announce("Answer ready.");
     } catch (err) {
-      view.replace(/fetch|network/i.test(String(err.message || err)) ? "I couldn't reach the server. Please try again in a moment." : String(err.message || err));
-      view.idle();
+      if (ctrl.signal.aborted) {
+        view.idle();
+        if (!view.text) view.el.remove(); else view.append("\n\n*(stopped)*");
+        announce("Stopped.");
+      } else {
+        const msg = err instanceof ChatError ? err.message : "I couldn't reach the server. Check your connection and try again.";
+        const retryable = !(err instanceof ChatError) || err.retryable;
+        view.fail(msg, retryable ? () => send(text, { retry: true, keepInput: true }) : null);
+        announce("The answer failed. " + msg);
+      }
     } finally {
       clearTimeout(waking);
-      busy = false;
-      sendBtn.disabled = false;
+      if (controller === ctrl) controller = null;
+      setBusy(false);
+      scrollDown();
       input.focus();
     }
   }
@@ -273,15 +361,26 @@
     autosize();
   }
   jdToggle.addEventListener("click", () => { setJdMode(!form.classList.contains("jd")); input.focus(); });
-  input.addEventListener("input", autosize);
+  const MAX_CHARS = parseInt(input.getAttribute("maxlength") || "12000", 10);
+  const counter = $("#char-count");
+  function updateCount() {
+    if (!counter) return;
+    const n = input.value.length;
+    counter.hidden = n < 1000;
+    counter.textContent = n.toLocaleString() + " / " + MAX_CHARS.toLocaleString();
+    counter.classList.toggle("near", n > MAX_CHARS * 0.9);
+  }
+  input.addEventListener("input", () => { autosize(); updateCount(); });
   input.addEventListener("keydown", (e) => {
+    if (e.isComposing || e.keyCode === 229) return; // IME composition (Hindi, Japanese…): Enter picks a candidate
     const jd = form.classList.contains("jd");
     if (e.key === "Enter" && ((!jd && !e.shiftKey) || (jd && (e.metaKey || e.ctrlKey)))) {
       e.preventDefault();
       send(input.value);
     }
+    if (e.key === "Escape" && busy) stop();
   });
-  form.addEventListener("submit", (e) => { e.preventDefault(); send(input.value); });
+  form.addEventListener("submit", (e) => { e.preventDefault(); if (busy) stop(); else send(input.value); });
 
   function renderChips(list) {
     chipsEl.innerHTML = "";
@@ -307,8 +406,10 @@
   }
 
   $("#new-chat").addEventListener("click", () => {
+    stop();
     try { sessionStorage.removeItem("askudit.session"); } catch (_) { /* ignore */ }
     welcome();
+    announce("New conversation started.");
     input.focus();
   });
 

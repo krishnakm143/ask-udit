@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .config import Settings
-from .guards import EMAIL_RE
+from .guards import EMAIL_RE, LeakDetector, protected_prompt_text
 from .knowledge import KnowledgeBase
 from .offline import Composer
 from .tools import anthropic_tool_definitions
@@ -43,6 +43,13 @@ def load_system_prompt(path: Path, kb: KnowledgeBase) -> str:
     """System prompt + full knowledge overview. Byte-stable across requests (no timestamps) for prompt caching."""
     base = path.read_text(encoding="utf-8").strip()
     return f"{base}\n\n# Udit's profile (the ONLY source of facts about Udit)\n\n{kb.core_overview()}\n"
+
+
+def leak_detector(settings: Settings) -> LeakDetector:
+    try:
+        return LeakDetector(protected_prompt_text(settings.prompt_path.read_text(encoding="utf-8")))
+    except OSError:
+        return LeakDetector("")
 
 
 def stream_words(text: str, writer: Writer, delay_ms: int = 0) -> None:
@@ -122,6 +129,7 @@ class ClaudeBrain:
         self.settings = settings
         self.kb = kb
         self.system_text = load_system_prompt(settings.prompt_path, kb)
+        self.leak = leak_detector(settings)
         self.tools = anthropic_tool_definitions()
         if client is None:
             import anthropic
@@ -177,11 +185,16 @@ class ClaudeBrain:
 
         try:
             text_parts: list[str] = []
+            sent, checked, muted = 0, 0, False
             with self.client.messages.stream(**self._request_kwargs(state)) as stream:
                 for event in stream:
                     if event.type == "content_block_delta" and getattr(event.delta, "type", "") == "text_delta":
                         text_parts.append(event.delta.text)
-                        writer({"type": "token", "text": event.delta.text})
+                        sent += len(event.delta.text)
+                        if not muted and sent - checked >= 160:  # re-check the draft every ~160 chars, not every token
+                            checked, muted = sent, self.leak.leaked("".join(text_parts))
+                        if not muted:  # once the draft echoes the system prompt, stop streaming; output_guard replaces it
+                            writer({"type": "token", "text": event.delta.text})
                     elif event.type == "content_block_start" and getattr(event.content_block, "type", "") == "tool_use":
                         writer({"type": "tool", "status": "planned", "name": event.content_block.name})
                 final = stream.get_final_message()
@@ -257,6 +270,7 @@ class GroqBrain(ClaudeBrain):
         self.settings = settings
         self.kb = kb
         self.system_text = load_system_prompt(settings.prompt_path, kb)
+        self.leak = leak_detector(settings)
         self.tools = [{"type": "function", "function": {"name": t["name"], "description": t["description"],
                                                          "parameters": t["input_schema"]}}
                       for t in anthropic_tool_definitions()]
@@ -331,8 +345,11 @@ class GroqBrain(ClaudeBrain):
             data = self._complete(self._body(state))
         except Exception as exc:  # urllib HTTPError/URLError/timeouts -> the graph falls back to the offline brain
             raise BrainError(f"LLM unavailable: {type(exc).__name__}") from exc
-        choice = data["choices"][0]
-        msg = choice.get("message") or {}
+        try:
+            choice = data["choices"][0]
+            msg = choice.get("message") or {}
+        except (KeyError, IndexError, TypeError, AttributeError) as exc:  # an error body or an empty reply with HTTP 200
+            raise BrainError(f"LLM reply malformed: {type(exc).__name__}") from exc
         finish = choice.get("finish_reason") or "stop"
         u = data.get("usage") or {}
         usage = {"input_tokens": u.get("prompt_tokens"), "output_tokens": u.get("completion_tokens")}
@@ -346,7 +363,7 @@ class GroqBrain(ClaudeBrain):
         if finish == "length":
             tool_calls = []  # a truncated tool call is never executed
         text = msg.get("content") or ""
-        if text:
+        if text and not self.leak.leaked(text):  # a leaked draft is never replayed; output_guard swaps it out
             stream_words(text, writer)
         for c in tool_calls:
             writer({"type": "tool", "status": "planned", "name": c["name"]})
@@ -367,7 +384,7 @@ class GroqBrain(ClaudeBrain):
         ]
         try:
             data = self._complete(self._body(state, messages=messages, tools=False))
+            return ((data["choices"][0].get("message") or {}).get("content") or "").strip() or None
         except Exception as exc:
             log.warning("regenerate failed: %s", exc)
             return None
-        return ((data["choices"][0].get("message") or {}).get("content") or "").strip() or None
